@@ -37,6 +37,7 @@ A page is an HTML file whose `<main>` holds only content; the shared template ad
 - What needs the reader comes first: a `callout decision` or `callout warning` near the top, the one figure that matters as `.kpi.accent`.
 - A first read takes ten minutes at most; detail goes into `details` blocks or a later round.
 - One idea per paragraph; a comparison across more than two attributes is a `<table>` (`td.num` for numbers).
+- A table holds tabular data only: short values compared across rows. Items that each carry a title and a few sentences of explanation go in a numbered list or `h3` blocks, the title on its own line and the description below, since a table squeezes the prose into a narrow column of three words per line.
 - A screenshot, render or figure the text mentions is displayed on the page, with its source path in the caption.
 - Claims carry their source: a link, `p.src` under the block, or a `blockquote` ending in `span.src`.
 
