@@ -213,3 +213,13 @@ Rule: projects set by hand in the app (an entry with `projects` in items.json) r
 Rejected: a `[projects]` table in config.toml (a project described in two places, against the vault as the source of truth for projects).
 Source: chat with Sylvain, 2026-11-26.
 Status: accepted
+
+## 2026-11-28 - Page components: quiet key figures, outline callouts, prose tables as cards in a narrow column
+Why: Sylvain reads most agent output as pages on an iPhone, an iPad in both orientations and a Mac; the Reflect page ran up to 450 px past the screen, prose tables were cut on the phone, and nearly every page opened with key-figure cards because the skeleton did.
+Rule: key figures are one quiet strip between two rules, used only on a page the reader comes back to for its numbers, never to count the page's own parts; the skeleton has none.
+Rule: callouts are a panel in the page colour with a thin neutral border, their colour only in the icon and the title; no coloured side stripe on callouts or question cards.
+Rule: a table with a cell over 60 characters becomes one card per row when the text column is narrower than 40em (55em with four or more columns), measured on the text column, so the iPad, a narrow window and the app's text size count; the app no longer stacks tables itself.
+Rule: report.js numbers figures and questions, since the text column is a size container and CSS counters restart inside it.
+Rejected: a tinted callout panel (too loud on a long page); removing key figures from the template (old pages would lose their styling); stacking only on a phone.
+Source: review page 2026-11-28_page-design-review.html, Sylvain's answers of 2026-11-28.
+Status: accepted

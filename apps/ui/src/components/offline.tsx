@@ -74,10 +74,12 @@ export function AutoSaveMenuItem() {
   )
 }
 
-/** A small cloud with a tick when the page at `url` (a server path) is saved on this device. */
+/** A small cloud with a tick when the page at `url` (a server path) is saved on this device, shown only while the
+    device is offline: online, with Open pages saved automatically, it would sit on almost every row. */
 export function SavedMark({ url, className }: { url: string; className?: string }) {
   const saved = useSavedPages()
-  if (!saved.has(new URL(rootUrl(url.replace(/^\//, ''))).pathname)) return null
+  const offline = useOffline()
+  if (!offline || !saved.has(new URL(rootUrl(url.replace(/^\//, ''))).pathname)) return null
   return (
     <span title="Saved for offline reading" aria-label="Saved for offline reading" className={cn('inline-flex shrink-0 self-center text-faint', className)}>
       <CloudCheckIcon className="size-3.5" />

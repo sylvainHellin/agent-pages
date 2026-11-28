@@ -34,10 +34,15 @@ A page is an HTML file whose `<main>` holds only content; the shared template ad
   The finding goes in the first sentence of the lede, never in the title: wrong `Agents drive one shared browser on the home server and keep what they learn in plain files`.
 - Open with `p.eyebrow` (project and kind of page), the `h1`, a `p.lede` of two or three sentences (what the page holds, what it rests on, what the reader does with it) and `p.meta` with the date and the sources.
 - `h2` sections and `h3` subsections build the outline, the search counts and the folding; headings inside callouts, cards and `details` stay out of the outline.
-- What needs the reader comes first: a `callout decision` or `callout warning` near the top, the one figure that matters as `.kpi.accent`.
+- What needs the reader comes first: a `callout decision` or `callout warning` near the top.
+- Key figures (`div.kpis`) only on a page the reader returns to for its numbers (a status board, a dashboard, a measurement), at most four, each a value the reader acts on or compares across visits.
+  Counts of the page's own parts (sessions read, questions asked, fixes shipped, sections) never go in a key figure: the lede says them in a clause or leaves them out.
 - A first read takes ten minutes at most; detail goes into `details` blocks or a later round.
 - One idea per paragraph; a comparison across more than two attributes is a `<table>` (`td.num` for numbers).
 - A table holds tabular data only: short values compared across rows. Items that each carry a title and a few sentences of explanation go in a numbered list or `h3` blocks, the title on its own line and the description below, since a table squeezes the prose into a narrow column of three words per line.
+  A table with a sentence in some cells is still fine for up to three or four columns: on a phone or a narrow window it turns into one card per row on its own, the column names above the values.
+- A hierarchy (a taxonomy, a class tree, a folder tree) is a `ul.tree` of nested lists, or a `table.tree` with `data-level` on each row when every node carries columns (counts, labels); never box-drawing characters or a `<style>` of the page's own.
+- Label and value pairs (target, evidence, rationale) are a `dl.fields`; a value may hold a code block or a list.
 - A screenshot, render or figure the text mentions is displayed on the page, with its source path in the caption.
 - Claims carry their source: a link, `p.src` under the block, or a `blockquote` ending in `span.src`.
 

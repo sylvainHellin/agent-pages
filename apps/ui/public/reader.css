@@ -24,6 +24,12 @@
   html.tl-app .bn-main .badge { max-width: 100%; white-space: normal; }
 }
 
+/* On a phone the bar also carries the app's Back and status buttons: no room left for a readable title */
+@media (max-width: 420px) {
+  html.tl-app .bn-doc { display: none; }
+  html.tl-app .bn-bar-in { justify-content: space-between; }
+}
+
 /* A pinch is ours (pinch-zoom of the page itself would push lines off the screen); scrolling stays native. */
 @media (pointer: coarse) {
   html.tl-app, html.tl-app body { touch-action: pan-x pan-y; }
@@ -56,21 +62,6 @@ html.tl-focus thead th { top: 0; }
   textarea, input, select { font-size: 16px !important; } /* stop iOS zooming on focus */
 }
 
-/* Wide tables (3+ columns, or wider than the screen): one card per row, the column name above
-   each value. reader-page.ts adds .tl-stack and the data-label attributes. */
-@media (max-width: 720px) {
-  .bn-table.tl-stack-wrap, .bn-table.tl-stack-wrap.is-wide { overflow: visible; max-height: none; border: 0; background: none; }
-  table.tl-stack, table.tl-stack tbody, table.tl-stack tr, table.tl-stack td, table.tl-stack tbody th { display: block; width: auto; }
-  table.tl-stack thead { display: none; }
-  table.tl-stack tr { border: 1px solid var(--line); border-radius: var(--r-m, 10px); background: var(--surface); margin: 0 0 .7rem; overflow: hidden; }
-  table.tl-stack tbody tr > * { background: none !important; border: 0; padding: .35rem .85rem; white-space: normal; text-align: left; }
-  table.tl-stack tr > :first-child { background: var(--surface-2) !important; font-weight: 600; padding: .55rem .85rem; border-bottom: 1px solid var(--line); }
-  table.tl-stack tr > :not(:first-child)[data-label]::before {
-    content: attr(data-label); display: block; font: 600 .68rem/1.4 var(--font, inherit);
-    text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-top: .15rem; }
-  table.tl-stack tr > :last-child { padding-bottom: .65rem; }
-  table.tl-stack td.num { text-align: left; }
-}
 
 /* Review on a phone: a bigger "Add comment" button for thumbs, editor and drawer at full width.
    The app's own bottom bar sends the review, so the page's floating export pill stays hidden. */

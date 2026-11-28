@@ -1,5 +1,5 @@
 /* What the app adds to a page in the reader's iframe (same origin; the page's HTML stays as it is):
-     - reader.css (phone reading sizes, stacked wide tables, text size, focus mode) and the table labels,
+     - reader.css (phone reading sizes, text size, focus mode); the page template itself turns prose tables into cards,
      - the text size: --tl-fs on <html>, which scales the root font size so lines rewrap to the screen width,
      - pinch to change the text size (iOS gesture events, two-finger touch distance elsewhere), with the
        native page zoom stopped, so a pinch never pushes lines off the screen,
@@ -143,20 +143,6 @@ export interface PageHooks {
 }
 
 const wired = new WeakSet<Document>()
-
-/** Label every cell with its column name so reader.css can show a wide table as one card per row. */
-export function stackTables(d: Document) {
-  for (const t of Array.from(d.querySelectorAll('table'))) {
-    if (t.classList.contains('tl-stack')) continue
-    const heads = Array.from(t.querySelectorAll('thead tr:last-child th, thead tr:last-child td')).map((h) => (h.textContent || '').trim())
-    if (!heads.length) continue
-    const wide = heads.length >= 3 || t.scrollWidth > (t.parentElement?.clientWidth || 0) + 1
-    if (!wide) continue
-    for (const tr of Array.from(t.querySelectorAll('tbody tr'))) Array.from(tr.children).forEach((c, i) => heads[i] && c.setAttribute('data-label', heads[i]))
-    t.classList.add('tl-stack')
-    t.closest('.bn-table')?.classList.add('tl-stack-wrap')
-  }
-}
 
 /** Safe to call at any point of the page's life (from the first parsed bytes to after load). */
 export function dressPage(d: Document, hooks: PageHooks) {

@@ -64,21 +64,27 @@ Headings get ids from their text, tables get their frame, and code blocks get a 
   Headings inside callouts, cards, figures, key-figure cards, question cards and `details` stay out of the outline, as does any heading with class `bn-notoc`.
 - Write plain `<table>` markup.
   A first row of `<th>` becomes a sticky header, rows are zebra-striped, and a table too wide for the column scrolls sideways inside a frame.
+  A table with prose in its cells (any cell over 60 characters, `td.num` aside) turns into one card per row when the text column is narrower than 40em, or 55em for four or more columns: the first cell heads the card, each other cell shows its column name above it, and short values (24 characters at most) share a line.
+  The widths are in em of the text column, not of the window, so a phone, an iPad in portrait, a narrow window and a large text size in the app all count.
   Use `td.num` for right-aligned figures and `td.nowrap` for identifiers.
 - Write code blocks as `<pre data-lang="bash"><code>...</code></pre>`; `data-lang` is optional.
 - Use `.grid-2` or `.grid-3` for side-by-side columns, `.card` for a plain panel, `dl.fields` for label and value pairs, `details` for collapsible material, `blockquote` with a trailing `span.src` for quoted sources, and `p.src` for a source line under a block.
 
 ## Components
 
-- Callouts: `<div class="callout note|warning|decision|success">` with an optional `<p class="callout-title">`.
+- Callouts: `<div class="callout note|warning|decision|success">` with an optional `<p class="callout-title">`, a panel in the page colour with a thin neutral border, its colour only in the icon and the title; with a title the icon sits on the title line and the text takes the full width.
   `warning` covers deadlines and risks, `decision` covers what the reader has to decide, `note` covers context and caveats, and `success` covers what is done.
   A `decision` callout holding an `<ol>` lists several decisions, each with its recommendation.
 - Graded answers: inside a callout, a folded `<details class="qa">` holds the question in `div.qa-q` and the reader's verbatim answer in `div.qa-a`, each led by a `span.qa-k` label.
   In the explanation, `<q class="said">` quotes the answer and `<q class="asked">` the question; both render in serif (`--font-serif`), the answer in the accent colour and the question in neutral.
 - Badges: `<span class="badge ok|info|warn|danger|neutral|accent">label</span>`; add `plain` to drop the dot.
   Use `ok` for done, `info` for in progress or with the agent, `warn` for waiting or at risk, `danger` for blocked or overdue, `neutral` for parked or later, and `accent` for anything that needs the reader.
-- Key figures: a `div.kpis` holding `div.kpi` cards, each with `span.kpi-label`, `span.kpi-value` and an optional `span.kpi-note` or `span.kpi-delta up|down`.
+- Key figures: a `div.kpis` holding `div.kpi` items, each with `span.kpi-label`, `span.kpi-value` and an optional `span.kpi-note` or `span.kpi-delta up|down`; they render as one strip between two rules, divided by hairlines.
   `.kpi.accent` sets one value in the accent colour, for the single figure that needs attention.
+  Use them only on a page the reader comes back to for its numbers, never to count the page's own parts.
+- Trees: `ul.tree` (nested `ul`) draws guide lines from each parent to its children, the top level in bold.
+  `table.tree` keeps columns beside the nodes: `data-level="0"` to `"6"` on each `<tr>` indents its first cell and draws one guide per level; it never turns into cards.
+- Label and value pairs: `dl.fields` with `dt` and `dd`; the labels take up to 13rem, and in a column narrower than 36em each label sits above its value.
 - Figures: `<figure class="fig">` around an `<img>` (a `data:` URI keeps the page portable) or an inline `<svg>` with a `viewBox`, plus a `<figcaption>`.
   Figures are numbered automatically and enlarge on click; `fig bare` drops the frame.
   In the enlarged view the figure zooms up to 800 % (pinch, Ctrl or Cmd with the wheel, `+` `-` `0`, the buttons at the top right, or a click on it, which toggles 250 % and back) and pans (drag, or the wheel once zoomed); a click beside it, × or Esc closes it.
@@ -207,7 +213,7 @@ Single keys sidestep the browser's own Cmd+Shift shortcuts on macOS, such as Cmd
 - Ctrl+S: save a comment.
 - Esc: leave pick mode, the search, a comment box or the panel.
 
-The hint line under the Vim keys checkbox in the panel repeats the main keys, and its "all keys" link opens the same list as `?`.
+The panel lists no shortcuts itself: its Shortcuts link, next to Vim keys, opens the same list as `?`.
 
 ### Vim keys
 

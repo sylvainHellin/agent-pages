@@ -846,6 +846,11 @@
     }, { passive: true });
     window.addEventListener('resize', spy);
 
+    /* Figure numbers, in document order (report.css shows them before the caption). Set here, since CSS counters
+       would restart inside the text column, which is a size container for the narrow layouts. */
+    [].slice.call(main.querySelectorAll('figure.fig > figcaption')).filter(function (c) { var u = c.closest('[data-bn-ui]'); return !u || !main.contains(u); })
+      .forEach(function (c, i) { c.setAttribute('data-bn-n', i + 1); });
+
     /* Tables: thead from a first row of th, wrapper, wide detection */
     var wraps = [];
     [].slice.call(main.querySelectorAll('table')).forEach(function (t) {
@@ -865,6 +870,23 @@
         w.appendChild(t);
       }
       wraps.push(w);
+      /* A table with prose in its cells turns into one card per row in a narrow column (report.css): each cell
+         carries its column name, shown above it on the card. A tree table and a table of short values stay tables. */
+      var hr = t.tHead && t.tHead.rows[t.tHead.rows.length - 1];
+      var heads = hr ? [].map.call(hr.cells, function (c) { return norm(c.textContent); }) : [];
+      if (heads.length < 2 || t.classList.contains('tree')) return;
+      var prose = false;
+      [].forEach.call(t.tBodies, function (b) {
+        [].forEach.call(b.rows, function (r) {
+          [].forEach.call(r.cells, function (c, i) {
+            var n = norm(c.textContent).length;
+            if (heads[i]) c.setAttribute('data-bn-label', heads[i]);
+            if (i && n <= 24) c.setAttribute('data-bn-short', '');
+            if (!c.classList.contains('num') && n > 60) prose = true;
+          });
+        });
+      });
+      if (prose) { w.classList.add('is-prose'); if (heads.length >= 4) w.classList.add('cols-4p'); }
     });
     function measure() {
       wraps.forEach(function (w) {
@@ -1867,6 +1889,7 @@
     var btnClose = el('button', 'bn-btn x');
     btnClose.type = 'button';
     btnClose.setAttribute('aria-label', 'Close comments');
+    btnClose.title = 'Close (c or Esc)';
     btnClose.innerHTML = ICON.close;
     title.appendChild(btnClose);
     var notesLabel = el('label', 'anno-notes-l', 'General notes');
@@ -1908,14 +1931,13 @@
     restoreBtn.type = 'button';
     restoreBtn.title = 'Bring back the comments, answers and notes that the last revision cleared after your export';
     minor.appendChild(restoreBtn);
-    var keysLine = el('p', 'anno-keys');
-    keysLine.innerHTML = '<kbd>n</kbd> notes \u00b7 <kbd>c</kbd> panel \u00b7 <kbd>/</kbd> search \u00b7 ' +
-      '<kbd>\u2318\u21e7M</kbd> comment \u00b7 <kbd>\u2318\u21e7E</kbd> pick \u00b7 <kbd>\u2318\u21e7X</kbd> export \u00b7 ';
-    var keysBtn = el('button', 'anno-link');
+    /* the shortcuts sit in the ? dialog; the panel keeps one link to it */
+    var keysBtn = el('button', 'anno-link anno-keys-link');
     keysBtn.type = 'button';
-    keysBtn.innerHTML = '<kbd>?</kbd> all keys';
-    keysLine.appendChild(keysBtn);
-    [title, notesLabel, notesWrap, actions, sendLine, status, minor, keysLine].forEach(function (n) { head.appendChild(n); });
+    keysBtn.title = 'Every shortcut (?); c opens and closes this panel';
+    keysBtn.innerHTML = 'Shortcuts <kbd>?</kbd>';
+    minor.appendChild(keysBtn);
+    [title, notesLabel, notesWrap, actions, sendLine, status, minor].forEach(function (n) { head.appendChild(n); });
     /* Scrolling body in the export order: comments, then answers (the general notes sit above, in the head). */
     var panelBody = el('div', 'anno-body');
     var listL = el('p', 'anno-sec', 'Comments');
@@ -2578,6 +2600,7 @@
       if (textEl) textEl.classList.add('q-text');
       var q = { id: id, num: qi + 1, type: type, box: box, text: textEl ? norm(textEl.textContent) : id, section: headingTitle(headingFor(box)) };
       var meta = ui(el('div', 'q-meta'));
+      meta.setAttribute('data-n', qi + 1);
       var opts = box.querySelector(':scope > ul, :scope > ol');
       if (type !== 'text' && !opts) type = q.type = 'text';
       meta.appendChild(el('span', 'q-kind', type === 'multi' ? 'select all that apply' : type === 'single' ? 'select one' : 'free text'));

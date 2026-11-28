@@ -151,6 +151,45 @@ class StickyTableHeader(Browser):
                 self.check(self.header_state(), wide=wide, new=False)
 
 
+class NarrowColumn(Browser):
+    """Prose in tables and label/value lists stays inside the text column at every width."""
+
+    PROSE = ("<table><tr><th>Change</th><th>Where it goes</th><th>Example</th></tr>"
+             + "<tr><td>Subject</td><td>ocdi:hasDiscipline, or ocdi:hasScope for a kind of construction object</td>"
+               "<td>Brandschutzgutachten is an ExpertOpinion with discipline FireSafetyPlanning beside it</td></tr>" * 3
+             + "</table>")
+    NUMBERS = ("<table><tr><th>Correction</th><th class='num'>Tonight</th><th class='num'>Week</th></tr>"
+               "<tr><td>Needs context</td><td class='num'>15</td><td class='num'>4.6</td></tr></table>")
+    FIELDS = ("<dl class='fields'><dt>Failing test</dt><dd><pre><code>" + "not ok 7 - a very long line " * 12
+              + "</code></pre></dd><dt>Target</dt><dd>" + "~/dotfiles/pi/.config/pi/skills/writing/SKILL.md " * 3 + "</dd></dl>")
+
+    def rows_as(self) -> list[str]:
+        return self.page.evaluate("[...document.querySelectorAll('main .bn-table')].map(w => getComputedStyle(w.querySelector('tbody tr')).display)")
+
+    def test_prose_table_turns_into_cards_only_in_a_narrow_column(self):
+        p = self.write(sections(self.PROSE + self.NUMBERS + self.FIELDS), "narrow-column")
+        for width, prose in ((390, "block"), (820, "table-row"), (1200, "table-row")):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 800})
+                self.open(p)
+                self.assertEqual(self.rows_as(), [prose, "table-row"], "only the prose table becomes cards")
+                self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width,
+                                     "a code block in a dl.fields value scrolls in its own frame, not the page")
+        self.page.set_viewport_size({"width": 390, "height": 800})
+        label = self.page.evaluate("getComputedStyle(document.querySelector('main tbody td:nth-child(2)'), '::before').content")
+        self.assertEqual(label, '"Where it goes"', "each card value shows its column name")
+
+    def test_figures_and_questions_count_through_the_page(self):
+        """Numbers run on across grids and other blocks (CSS counters restarted inside the size-contained column)."""
+        fig = "<figure class='fig'><img src='data:image/gif;base64,R0lGODlhAQABAAAAACw=' alt=''><figcaption>c</figcaption></figure>"
+        q = "<div class='question' data-id='q{0}' data-type='text'><p class='q-text'>Q{0}?</p></div>"
+        body = f"<div class='grid-2'>{fig}{fig}</div>{q.format(1)}<div class='grid-2'>{fig}{fig}</div>{fig}{q.format(2)}"
+        self.open(self.write(sections(body), "numbering"))
+        got = self.page.evaluate("""() => [...document.querySelectorAll('main figcaption, main .q-meta')]
+            .map(e => getComputedStyle(e, '::before').content.replace(/[\\s"]/g, ''))""")
+        self.assertEqual(got, ["Figure1.", "Figure2.", "Question1", "Figure3.", "Figure4.", "Figure5.", "Question2"])
+
+
 class FigureLightbox(Browser):
     def test_pinch_zooms_the_figure_not_the_page(self):
         """A trackpad pinch (a wheel with ctrlKey) in the lightbox zooms the figure around the pointer and leaves the

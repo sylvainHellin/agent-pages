@@ -14,7 +14,7 @@ import { toast } from 'sonner'
 import { rootUrl, STATUSES, type Item, type Status } from '@/lib/api'
 import { copyText, useIsDesktop } from '@/lib/hooks'
 import { prefetchPages } from '@/lib/offline'
-import { applyScale, dressPage, SCALE_MAX, SCALE_MIN, SCALE_STEP, setPageFocus, stackTables, topAnchor, useTextScale, type PageHooks } from '@/lib/reader-page'
+import { applyScale, dressPage, SCALE_MAX, SCALE_MIN, SCALE_STEP, setPageFocus, topAnchor, useTextScale, type PageHooks } from '@/lib/reader-page'
 import { bindPageTheme, borrowPageTokens } from '@/lib/theme'
 import { hereUrl, navigate, pageHash } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -490,8 +490,6 @@ export function PageView({ url, backHash }: { url: string; backHash: string }) {
                 bindPageTheme(d)
                 borrowPageTokens(d)
                 if (d.title) setTitle(d.title)
-                stackTables(d)
-                setTimeout(() => stackTables(d), 600) // report.js wraps tables after load
               } else setMerged(false)
             } catch {
               setMerged(false) /* another origin */
