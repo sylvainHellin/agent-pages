@@ -40,6 +40,7 @@
     if (r.harness === 'herdr') return r.where ? 'herdr ' + r.where : 'herdr';
     if (r.harness === 'paseo') return r.where ? 'Paseo agent ' + short(r.where) : 'Paseo';
     if (r.harness === 'pi') return r.host ? 'pi on ' + r.host : 'pi';
+    if (r.harness === 'amp') return r.host ? 'Amp on ' + r.host : 'Amp';
     if (r.where === 'agents reconnecting') return 'agents to reconnect';
     return r.where || 'the agent';
   }

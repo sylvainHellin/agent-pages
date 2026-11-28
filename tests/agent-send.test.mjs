@@ -159,6 +159,7 @@ test('each route and state reads as one plain line', async () => {
   b.win.AgentSend.page({ api: '/api/', page: PAGE, new: true })
   const d = b.win.AgentSend.describe
   assert.equal(d(rec({ route: 'pending', harness: 'pi', where: '', host: 'sylvain-mac' })).text, 'Waiting for pi on sylvain-mac')
+  assert.equal(d(rec({ route: 'live', harness: 'amp', where: '', host: 'homeserver' })).text, 'Queued in Amp on homeserver')
   assert.equal(d(rec({ route: 'pending', harness: '', where: 'agents reconnecting', host: '' })).text, 'Waiting for agents to reconnect')
   assert.equal(d(rec({ route: 'resuming', state: 'claimed', harness: '', where: 'Paseo pages' })).text, 'Resuming in Paseo pages')
   assert.equal(d(rec({ route: 'paseo', state: 'claimed', harness: 'paseo', where: 'aaaaaaaa-0000-4000-8000-000000000001' })).text, 'Sending to Paseo agent aaaaaaaa')

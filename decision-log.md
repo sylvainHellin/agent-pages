@@ -1,5 +1,15 @@
 # Decision log
 
+## 2026-11-28 - Send to agent reaches Amp threads through an Amp plugin, and an Amp send counts as started once Amp accepts it
+Why: Sylvain runs most agents in Amp, also inside herdr, and Send to agent only knew pi session ids (UUIDs).
+Rule: a page's session line may hold Amp thread ids (`T-` and a UUID); `agent-pages new` and `session --add` record `$AMP_CURRENT_THREAD_ID` after `$AGENT_PAGES_SESSION` and `$PI_SESSION_ID`, so a pi started from an Amp shell still records its own session.
+Rule: the server registers and routes an Amp thread like a pi session (harness `amp`, or `herdr` with its terminal); with no stream and no registration the send is `none`, since an Amp thread has no Paseo agent or session file to resume.
+Rule: the `agent-pages-inbox` Amp plugin (Sylvain's dotfiles) listens for every thread its process sees start, appends a send with `appendUserMessage(..., {steer: true})` and reports it started as soon as the append succeeds, since Amp keeps queued messages in the thread rather than in the plugin's memory.
+Rule: on dispose it releases only the claims it has not appended yet, then deletes each live thread's registration.
+Rejected: matching the appended text against `agent.start` (a steering message may join a turn without one, and a plugin reload would lose the ledger); porting the pi extension's compaction gate (Amp exposes no compaction events).
+Source: Sylvain's session, 2026-11-28.
+Status: accepted
+
 ## 2026-11-22 - _data/pages.json is migrated once into items.json by agent-pages migrate-items, and the list never reads it
 Why: pages.json is keyed by URL while items.json is keyed by data-doc-id, so the read-time fallback lost a page's fields when the page moved and handed them to any new page written at the old URL; Sylvain's pages.json held only 3 entries, each {"status": "understood"}.
 Rule: `agent-pages migrate-items`, run by hand, copies the fields of each pages.json URL that names an indexed page into that page's items.json entry (understood -> done, learning -> open), never over a field the entry already has.

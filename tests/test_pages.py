@@ -190,11 +190,17 @@ class NewPage(TempHome):
         self.assertEqual(self.run_cli("session", str(dest), "--add", "x-3").split(), ["pi-1", "other-2", "x-3"])
         self.assertEqual(dest.read_text().count("agent-pages-session"), 1)
         plain = self.tmp / "n.html"
-        with mock.patch.dict(os.environ, {"AGENT_PAGES_SESSION": "", "PI_SESSION_ID": ""}):
+        with mock.patch.dict(os.environ, {"AGENT_PAGES_SESSION": "", "PI_SESSION_ID": "", "AMP_CURRENT_THREAD_ID": ""}):
             self.run_cli("new", str(plain), "--session", "flag-4")
             self.assertEqual(self.run_cli("session", str(plain)).split(), ["flag-4"])
             self.run_cli("new", str(self.tmp / "none.html"))
             self.assertNotIn("agent-pages-session", (self.tmp / "none.html").read_text())
+        amp = self.tmp / "amp.html"
+        with mock.patch.dict(os.environ, {"AGENT_PAGES_SESSION": "", "PI_SESSION_ID": "", "AMP_CURRENT_THREAD_ID": "T-amp-5"}):
+            self.run_cli("new", str(amp))  # an Amp thread
+            self.assertEqual(self.run_cli("session", str(amp)).split(), ["T-amp-5"])
+        with mock.patch.dict(os.environ, {"AGENT_PAGES_SESSION": "", "PI_SESSION_ID": "pi-6", "AMP_CURRENT_THREAD_ID": "T-amp-5"}):
+            self.assertEqual(self.run_cli("session", str(amp), "--add").split(), ["T-amp-5", "pi-6"])  # a pi run from Amp
 
     def test_readded_session_moves_to_the_end(self):
         from agent_pages.page import add_session, page_sessions
@@ -225,8 +231,8 @@ class NewPage(TempHome):
             self.assertEqual(current_session(), "explicit-1")  # what the parent passed wins
         orphan = sessions / "o_01a20000-0000-7000-8000-000000000003.jsonl"
         orphan.write_text(child.read_text().replace(str(parent), str(sessions / "gone.jsonl")))
-        with mock.patch.dict(os.environ, {**env, "PI_SESSION_FILE": str(orphan)}):
-            self.assertIsNone(current_session())  # never the subagent's own id
+        with mock.patch.dict(os.environ, {**env, "PI_SESSION_FILE": str(orphan), "AMP_CURRENT_THREAD_ID": "T-amp-1"}):
+            self.assertIsNone(current_session())  # never the subagent's own id, nor the Amp thread around its pi
         with mock.patch.dict(os.environ, {**env, "PI_SESSION_ID": "01a20000-0000-7000-8000-000000000001",
                                           "PI_SESSION_FILE": str(parent)}):
             self.assertEqual(current_session(), "01a20000-0000-7000-8000-000000000001")  # a top-level session

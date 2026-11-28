@@ -59,11 +59,12 @@ from ..page import add_session
 from . import library
 
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+AMP_RE = re.compile(r"^T-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 SEND_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 REVIEW_ID_RE = re.compile(r"^r[0-9a-f]{16}$")
 WHERE_RE = re.compile(r"^[A-Za-z0-9._:@/+-]{0,200}$")
 HOST_RE = re.compile(r"^[A-Za-z0-9._-]{1,253}$")
-HARNESSES = ("paseo", "herdr", "pi")
+HARNESSES = ("paseo", "herdr", "pi", "amp")
 HEARTBEAT_S = 20.0
 GRACE_S = 60.0  # after a start, the agents get this long to reconnect before a send falls back
 FRESH_S = 120.0  # a session file written this recently may be open in a pi without the extension
@@ -261,13 +262,24 @@ def _registered(session: str) -> dict | None:
     return None
 
 
+def session_id(value: str) -> str | None:
+    """A pi session id (a UUID) or an Amp thread id (T- and a UUID), its UUID in lower case; None for anything else.
+    An Amp thread has no Paseo agent or pi session file, so only its own listener reaches it."""
+    if UUID_RE.match(value or ""):
+        return value.lower()
+    if AMP_RE.match(value or ""):
+        return "T-" + value[2:].lower()
+    return None
+
+
 def _params(query: dict) -> tuple[str, int, str, str, str]:
     def one(k: str) -> str:
         return (query.get(k) or [""])[0].strip()
 
     session, host, harness, where = one("session"), one("host"), one("harness"), one("where")
-    if not UUID_RE.match(session):
-        raise SendError("session must be a pi session id (a UUID)")
+    sid = session_id(session)
+    if sid is None:
+        raise SendError("session must be a pi session id (a UUID) or an Amp thread id")
     try:
         pid = int(one("pid"))
     except ValueError:
@@ -278,7 +290,7 @@ def _params(query: dict) -> tuple[str, int, str, str, str]:
         harness = "pi"
     if not WHERE_RE.match(where):
         where = ""
-    return session.lower(), pid, host, harness, where
+    return sid, pid, host, harness, where
 
 
 def _register(lst: Listener) -> tuple["Listener | None", list[dict]]:
@@ -403,9 +415,9 @@ def listen(handler, query: dict) -> None:
 
 def deregister(session: str) -> None:
     """DELETE /api/agents/<session>: the pi shuts down cleanly; its registration goes with its stream."""
-    if not UUID_RE.match(session or ""):
+    session = session_id(session)
+    if session is None:
         raise SendError("not a session id")
-    session = session.lower()
     with _lock:
         lst = _live.get(session)
         if lst is not None:
@@ -557,7 +569,7 @@ def _send(rid: str, send_id: str, md: str, new: bool, force: bool = False) -> di
                               f"{', '.join([item['url'], *item['shared']])}")
         e.urls = sorted([item["url"], *item["shared"]])
         raise e
-    sessions = [s.lower() for s in reversed(item.get("sessions") or []) if UUID_RE.match(s)]
+    sessions = [sid for s in reversed(item.get("sessions") or []) if (sid := session_id(s))]
     rec = {"id": send_id, "page": rid, "key": item["key"], "url": item["url"], "sessions": list(dict.fromkeys(sessions)),
            "session": None, "state": "pending", "route": "", "where": "", "harness": "", "host": "", "agent": None,
            "error": None, "created": time.time(), "claimed_at": None, "started_at": None, "claimer": None,

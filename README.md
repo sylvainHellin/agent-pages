@@ -66,10 +66,11 @@ agent-pages migrate-items                                         # once, with t
 ```
 
 New pages link `template/` by `file://` path, with the theme and the Vim keys default from the config, so they open from disk with no server.
-They record the id of the agent session that wrote them (`$AGENT_PAGES_SESSION`, else `$PI_SESSION_ID`) in `<meta name="agent-pages-session">`, and the comment export repeats it, so an agent in a later session can look up the conversation behind the page.
+They record the id of the agent session that wrote them (`$AGENT_PAGES_SESSION`, else pi's `$PI_SESSION_ID`, else Amp's `$AMP_CURRENT_THREAD_ID`) in `<meta name="agent-pages-session">`, and the comment export repeats it, so an agent in a later session can look up the conversation behind the page.
 The line lists the sessions oldest first; `session --add` of a session the line already names moves it to the end, so the last id is the newest.
 A pi-subagents child never records its own session: the bash of a child has the child's `$PI_SESSION_ID`, so `agent-pages` follows its session file's `parentSession` header to the first session that is no subagent (the one that dispatched it), and records nothing when that chain breaks.
 A parent that wants a page credited to itself passes its id explicitly: `AGENT_PAGES_SESSION=<its $PI_SESSION_ID>` in the subagent's task, or `--session <id>`.
+An Amp subagent's shell carries the thread id of the Amp thread that dispatched it, so its pages need nothing of the kind.
 `open` opens a page under a configured root from the server once it serves the current version of the file (it waits up to 15 s for Syncthing), so its comments sync between devices; otherwise it opens the file and says why.
 `open` and `url` warn when a page links `report.css` but not `report.js`, since such a page renders without its bar (search, comments, Export, Send to agent).
 
@@ -123,7 +124,7 @@ If a tab is closed while its reader types and another tab of the same page on th
 ## Send to agent
 
 Send to agent hands a page's comment export to the agent session that wrote the page, queued until its current turn ends, from the desktop or the phone.
-The targets are the ids in the page's session line, newest first; an id that is not a UUID is skipped.
+The targets are the ids in the page's session line, newest first: pi session ids (UUIDs) and Amp thread ids (`T-` and a UUID); any other id is skipped.
 Routing is live first: a connected pi of an older session gets the send now rather than leaving it to wait for a newer session whose pi is registered but away (a sleeping Mac).
 Only a send made in the server's first minute, while the pis reconnect, waits for the newest registered session instead of going to the first pi that comes back; after that minute it is routed live first like any other.
 
@@ -131,6 +132,12 @@ A pi reaches the server through the `agent-pages-inbox` pi extension (in Sylvain
 On every session start it holds one stream, `GET /api/agents/listen`, naming its session, pid, host and harness (`paseo`, `herdr` for an hc terminal, else `pi`), and it reads the server's address from `base_url`.
 The server keeps one stream per session, sends a heartbeat every 20 s, drops a stream the moment its socket closes, and tells an older stream of the same session `superseded` when a new pi takes it.
 A pi loads extensions when it starts, so each running pi needs `/reload` or a restart once after the extension is installed.
+
+An Amp thread reaches the server through the `agent-pages-inbox` Amp plugin (in Sylvain's dotfiles, `amp/.config/amp/plugins/agent-pages-inbox`, stowed to `~/.config/amp/plugins/`).
+Its one process holds a stream for every thread it sees start, with the harness `herdr` in an hc terminal, else `amp`, and the plugin's pid.
+It appends a send to its thread as a steering message, which Amp queues behind the work in progress and keeps in the thread, so the plugin reports the send started as soon as Amp accepts it.
+An Amp thread has no Paseo agent or session file on the server, so with no stream and no registration its send is `none`.
+A running Amp picks up the plugin after `plugins: reload` from the command palette, or a restart.
 
 `POST /api/send` with `{"page": <page id>, "id": <send id from the page>, "markdown": <the export>}` stores the send and answers at once with its route.
 The page's Send to agent button (`template/agent-send.js`, in the More menu next to Export) posts the export Export builds (`bn.review.markdown()`), up to 600 kB, since the server cannot rebuild it: it depends on how each comment anchors in the reader's browser.

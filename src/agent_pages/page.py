@@ -52,8 +52,8 @@ def set_doc_id(page: str, slug: str) -> str:
 
 # The agent sessions that wrote a page, oldest first (the newest last), so a later session can look up the
 # conversation behind it and Send to agent reaches the newest one first.
-# AGENT_PAGES_SESSION serves any agent harness and wins; else PI_SESSION_ID, unless that is a pi-subagents child.
-SESSION_ENV = ("AGENT_PAGES_SESSION", "PI_SESSION_ID")
+# AGENT_PAGES_SESSION serves any agent harness and wins; else PI_SESSION_ID, unless that is a pi-subagents child;
+# else Amp's AMP_CURRENT_THREAD_ID.
 SESSION_META = re.compile(r'<meta\s+name="agent-pages-session"\s+content="([^"]*)"\s*/?>\n?', re.I)
 # The prompt markers of a pi-subagents child (the same test as the agent-pages-inbox pi extension).
 SUBAGENT_RE = re.compile(r"<active_agent name=|<sub_agent_context>|operating as a sub-agent")
@@ -102,7 +102,11 @@ def _pi_session() -> str | None:
 
 def current_session() -> str | None:
     value = os.environ.get("AGENT_PAGES_SESSION", "").strip()
-    return value or _pi_session()
+    if value:
+        return value
+    if os.environ.get("PI_SESSION_ID", "").strip():
+        return _pi_session()  # a pi run from an Amp shell inherits AMP_CURRENT_THREAD_ID: the pi wrote the page
+    return os.environ.get("AMP_CURRENT_THREAD_ID", "").strip() or None
 
 
 def page_sessions(page: str) -> list[str]:

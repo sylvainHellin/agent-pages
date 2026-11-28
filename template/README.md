@@ -43,7 +43,7 @@ To switch an existing page, change its theme `<link>` line.
    `agent-pages new <dest>/2026-10-16_catch-up-overview.html --title "Project catch-up"`
    It copies the skeleton, links the template and the theme, and sets `<title>`, the h1 and `data-doc-id` (default: the file stem).
 2. Comments and answers are stored in the browser under `data-doc-id`, so they survive a rename or a move of the file; pass `--id` for a slug other than the file stem.
-   When the agent's session id is known (`--session`, else `$AGENT_PAGES_SESSION`, else pi's `$PI_SESSION_ID`), `new` also writes `<meta name="agent-pages-session" content="<id>">` after the charset line.
+   When the agent's session id is known (`--session`, else `$AGENT_PAGES_SESSION`, else pi's `$PI_SESSION_ID`, else Amp's `$AMP_CURRENT_THREAD_ID`), `new` also writes `<meta name="agent-pages-session" content="<id>">` after the charset line.
    An agent in another session that revises the page appends its own id with `agent-pages session <path> --add`, so the line lists every session that wrote the page, oldest first, and the export names them.
 3. Keep the title short, eight words at most naming the subject (`How BrowserOS neo works`), the same in `<title>` and the h1; the top bar, the tab and the library list show it.
 4. Replace everything inside `<main>` with the content.
@@ -132,7 +132,7 @@ It is the first item of the top bar's More menu, and the panel has it next to Ex
 
 A click posts the export Export Markdown builds to `POST /api/send` with the page's id and a send id made in the browser, and answers at once; the server's routes are in the main README, "Send to agent".
 A status line follows: under the top bar (with a close button; a Sent line there goes after eight seconds) and under the panel's buttons.
-It reads Sending, then one of Queued in herdr t17 (a pi with the extension has it), Waiting for pi on sylvain-mac (that pi is away), Resuming in Paseo pages, Sending to Paseo agent 1a2b3c4d, Sent once the agent starts on it, Failed: and the server's reason, or Replaced by a newer send.
+It reads Sending, then one of Queued in herdr t17 (a pi with the extension, or an Amp thread with the plugin, has it), Queued in Amp on homeserver (an Amp thread outside an hc terminal), Waiting for pi on sylvain-mac (that pi is away), Resuming in Paseo pages, Sending to Paseo agent 1a2b3c4d, Sent once the agent starts on it, Failed: and the server's reason, or Replaced by a newer send.
 A line that is not final adds how long the send has waited, as in Waiting for pi on sylvain-mac for 12 min.
 While a send is not final, the page asks `GET /api/sends?page=<id>` every three seconds, pauses while the tab is hidden and asks again when it comes back.
 The buttons wait while the post is out and while an agent or the server has claimed the send, since a claimed send is already being delivered.

@@ -30,6 +30,7 @@ S_OLD = "01a20000-0000-7000-8000-00000000a001"
 S_NEW = "01a20000-0000-7000-8000-00000000a002"
 S_LESSON = "01a20000-0000-7000-8000-00000000a003"
 S_CREATED = "01a20000-0000-7000-8000-00000000a004"
+AMP = "T-01a20000-0000-7000-8000-00000000b001"
 AGENT = "aaaaaaaa-0000-4000-8000-000000000001"
 IMPORTED = "bbbbbbbb-0000-4000-8000-000000000002"
 NEW_AGENT = "cccccccc-0000-4000-8000-000000000003"
@@ -313,6 +314,26 @@ class SendToAgent(unittest.TestCase):
         s = SSE(self.port, "x; rm -rf /")
         self.listeners.append(s)
         self.assertEqual(s.status, 400)
+
+    def test_an_amp_thread_listens_and_gets_its_page(self):
+        """An Amp thread id (T- and a UUID) registers and is reached like a pi session."""
+        self.page_file.write_text(page(DOC_ID, f"{S_OLD} {AMP}"))
+        self.index.scan()
+        s = self.listen(AMP, harness="amp", where="")
+        body = self.send()[1]
+        self.assertEqual((body["route"], body["session"], body["harness"]), ("live", AMP, "amp"))
+        self.assertEqual(until(s.sends, what="the push")[0]["id"], "send-0001")
+        self.assertEqual(self.req("DELETE", f"/api/agents/{AMP}")[0], 200)
+        s.close()
+        until(lambda: not (library.DATA / "agents" / f"{AMP}.json").exists(), what="the registration to go")
+
+    def test_an_amp_thread_away_is_no_route(self):
+        """An Amp thread with no listener has no Paseo agent or pi session file to fall back on: none."""
+        self.page_file.write_text(page(DOC_ID, AMP))
+        self.index.scan()
+        body = self.send()[1]
+        self.assertEqual((body["route"], body["state"]), ("none", None))
+        self.assertEqual(self.paseo_calls(), [])
 
     # ---- delivery ----
     def test_live_route_claim_started_and_status(self):

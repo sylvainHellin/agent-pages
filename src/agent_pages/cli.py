@@ -37,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--id", help="data-doc-id slug (default: the file stem)")
     p.add_argument("--theme", help="theme for this page (default: the config's theme)")
     p.add_argument("--session", help="id of the agent session writing the page "
-                   "(default: $AGENT_PAGES_SESSION, else $PI_SESSION_ID)")
+                   "(default: $AGENT_PAGES_SESSION, else $PI_SESSION_ID, else $AMP_CURRENT_THREAD_ID)")
     p.set_defaults(fn=report.cmd_new)
     p = sub.add_parser("session", help="print the agent sessions that wrote a page, oldest first")
     p.add_argument("path")
