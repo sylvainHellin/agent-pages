@@ -164,7 +164,7 @@ Status: accepted
 ## 2026-11-11 - A page carries the lesson tag by a marker line in its head, wherever it lives
 Why: many pages written outside the tutor skill teach a concept and belong with the lessons, and a marker inside the file travels with it through moves and Syncthing.
 Rule: `<meta name="tidemark-kind" content="lesson">` makes a page under the server's roots an in-place lesson; absent or any other value, it is a report.
-Rule: an in-place lesson has the slug page-<first 12 hex of the SHA-1 of its server URL>, and its status, projects, tags, topic, summary and title override live in <lessons_dir>/_data/items.json under the page's data-doc-id (else its URL), never in the page file (2026-11-22: the older URL-keyed pages.json is migrated once by agent-pages migrate-items).
+Rule: an in-place lesson has the slug page-<first 12 hex of the SHA-1 of its server URL>, and its status, projects, tags, topic, summary and title override live in <lessons_dir>/_data/items.json under the page's data-doc-id (else its URL), never in the page file (2026-11-22: the older URL-keyed pages.json is migrated once by tidemark migrate-items).
 Rule: the line is the page's lesson tag: adding or removing the tag lesson in the app writes or removes it (PATCH /api/items); pages in the lessons folder and tutor lessons keep their lesson tag.
 Rejected: moving pages into the lessons folder (links into repos break, the page leaves its work); guessing the kind from headings (wrong both ways, the eyebrows are free text).
 Source: chat with Sylvain, 2026-11-11.
