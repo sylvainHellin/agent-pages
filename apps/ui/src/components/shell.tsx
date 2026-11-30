@@ -26,9 +26,10 @@ import { ThemeButton } from './theme-toggle'
 
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 20 20" className={className} aria-hidden>
-      <rect width="20" height="20" rx="5.5" fill="var(--primary)" />
-      <path d="M6 6.75h8M6 10h5M6 13.25h6.5" stroke="var(--primary-foreground)" strokeWidth="1.7" strokeLinecap="round" />
+    <svg viewBox="0 0 64 64" className={className} aria-hidden>
+      {/* the same geometry as template/icon/icon.svg, in the theme's colours */}
+      <rect width="64" height="64" rx="17.6" fill="var(--primary)" />
+      <path d="M15.5 24.5q5.5-6.5 11 0t11 0t11 0M15.5 37h33M15.5 46.5h20" fill="none" stroke="var(--primary-foreground)" strokeWidth="5.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
