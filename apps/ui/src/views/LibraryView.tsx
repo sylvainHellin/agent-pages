@@ -6,9 +6,11 @@
    The list is newest change first under day and month headings; Month shows the same pages on the month board
    (components/board.tsx), whose month is kept per list in the store, so it survives opening a page and coming back.
    Select puts a checkbox on every row and a bar under the list: Select all shown, then Open, Done or Archived for the
-   selection in one PATCH api/items (pages whose data-doc-id is shared cannot be picked: their status cannot be set). */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ArrowUpRightIcon, CalendarDaysIcon, CheckIcon, CopyIcon, ListChecksIcon, ListIcon, TagIcon, XIcon } from 'lucide-react'
+   selection in one PATCH api/items (pages whose data-doc-id is shared cannot be picked: their status cannot be set).
+   On a touch screen a row swiped right past SWIPE_PX archives its page (an archived page goes back to Open), with
+   Undo in the toast; the row follows the finger, and a swipe released short of it springs back and opens nothing. */
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { ArchiveIcon, ArchiveRestoreIcon, ArrowUpRightIcon, CalendarDaysIcon, CheckIcon, CopyIcon, ListChecksIcon, ListIcon, TagIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { SETTABLE, STATUSES, registryUrl, type Item, type Status } from '@/lib/api'
 import { areaBelow, inArea } from '@/lib/areas'
@@ -283,11 +285,80 @@ interface Picking {
 /** Whether a page can join a selection: a page whose data-doc-id other pages share has no status of its own. */
 const pickable = (i: Item) => !i.shared?.length
 
+const SWIPE_PX = 96 // how far right a row must be swiped to archive it
+
+/** A row's swipe to the right, touch only: the offset to draw it at and the handlers for its link. The row keeps
+    `touch-action: pan-y`, so a vertical drag still scrolls the list (the browser then cancels the pointer). */
+function useSwipe(onSwipe: (() => void) | null) {
+  const [dx, setDx] = useState(0)
+  const start = useRef<{ x: number; id: number } | null>(null)
+  const moved = useRef(false)
+  const end = (e: PointerEvent, commit: boolean) => {
+    if (!start.current || start.current.id !== e.pointerId) return
+    start.current = null
+    if (commit && dx >= SWIPE_PX) onSwipe?.()
+    setDx(0)
+  }
+  return {
+    dx,
+    handlers: onSwipe
+      ? {
+          onPointerDown: (e: PointerEvent) => {
+            if (e.pointerType !== 'touch') return
+            start.current = { x: e.clientX, id: e.pointerId }
+            moved.current = false
+          },
+          onPointerMove: (e: PointerEvent) => {
+            if (!start.current || start.current.id !== e.pointerId) return
+            const d = Math.max(0, e.clientX - start.current.x)
+            if (!moved.current && d > 8) {
+              moved.current = true
+              try {
+                ;(e.currentTarget as Element).setPointerCapture(e.pointerId) // keeps the row when the finger leaves it
+              } catch {
+                /* the pointer is already gone */
+              }
+            }
+            if (moved.current) setDx(d)
+          },
+          onPointerUp: (e: PointerEvent) => end(e, true),
+          onPointerCancel: (e: PointerEvent) => end(e, false),
+          // a swipe ends with a click on the link: it must not open the page
+          onClickCapture: (e: React.MouseEvent) => {
+            if (moved.current) {
+              e.preventDefault()
+              e.stopPropagation()
+              moved.current = false
+            }
+          },
+          style: { touchAction: 'pan-y' as const },
+        }
+      : {},
+  }
+}
+
 function Row({ item: i, area, when, prefer, picking }: { item: Item; area: string; when: string; prefer?: string; picking?: Picking }) {
   const sub = areaBelow(i.area, area)
   const t = new Date(i.changed * 1000)
   const facts = [sub, i.topic].filter(Boolean).join(' · ')
   const rowClass = 'group flex items-baseline gap-3 rounded-lg px-3 py-2 transition-colors duration-150 hover:bg-foreground/[0.035] active:bg-foreground/[0.05]'
+  const patch = useStore((s) => s.patchItem)
+  const to: Status = i.status === 'archived' ? 'open' : 'archived'
+  const swipe = useSwipe(
+    pickable(i)
+      ? () => {
+          const was = i.status
+          patch(i.id, { status: to })
+            .then(() =>
+              toast.success(to === 'archived' ? 'Archived' : 'Back to Open', {
+                description: i.title,
+                action: { label: 'Undo', onClick: () => patch(i.id, { status: was }).catch(() => {}) },
+              }),
+            )
+            .catch(() => {}) // the store shows the error
+        }
+      : null,
+  )
   const content = (
     <>
       <StatusMark status={i.status} color={itemColor(i, prefer)} className="-translate-y-px" />
@@ -331,9 +402,28 @@ function Row({ item: i, area, when, prefer, picking }: { item: Item; area: strin
       </li>
     )
   }
+  const armed = swipe.dx >= SWIPE_PX
   return (
-    <li>
-      <a href={itemHash(i)} title={i.path} className={rowClass}>
+    <li className="relative overflow-hidden rounded-lg">
+      {swipe.dx > 0 ? (
+        <span
+          aria-hidden
+          className={cn(
+            'absolute inset-0 flex items-center gap-2 rounded-lg px-4 text-[13px] font-medium transition-colors duration-150',
+            armed ? 'bg-primary/15 text-primary' : 'bg-foreground/[0.06] text-muted-foreground',
+          )}
+        >
+          {to === 'archived' ? <ArchiveIcon className="size-4" /> : <ArchiveRestoreIcon className="size-4" />}
+          {to === 'archived' ? 'Archive' : 'Open'}
+        </span>
+      ) : null}
+      <a
+        href={itemHash(i)}
+        title={i.path}
+        className={cn(rowClass, 'relative bg-background', !swipe.dx && 'transition-[transform,background-color] duration-200')}
+        {...swipe.handlers}
+        style={{ ...swipe.handlers.style, transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined }}
+      >
         {content}
       </a>
     </li>
