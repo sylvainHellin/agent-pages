@@ -56,7 +56,7 @@ def set_doc_id(page: str, slug: str) -> str:
 # else Amp's AMP_CURRENT_THREAD_ID. The names from before the rename to Tidemark (AGENT_PAGES_SESSION, the meta
 # agent-pages-session and agent-pages-kind) are still read; a page gets the new name when its line is rewritten.
 SESSION_META = re.compile(r'<meta\s+name="(?:tidemark|agent-pages)-session"\s+content="([^"]*)"\s*/?>\n?', re.I)
-# The prompt markers of a pi-subagents child (the same test as the agent-pages-inbox pi extension).
+# The prompt markers of a pi-subagents child (the same test as the tidemark-inbox pi extension).
 SUBAGENT_RE = re.compile(r"<active_agent name=|<sub_agent_context>|operating as a sub-agent")
 HEAD_LINES = 12  # the session header and the system prompt sit in the first lines of a pi session file
 

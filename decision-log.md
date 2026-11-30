@@ -156,7 +156,7 @@ Status: accepted
 Why: a report and a lesson are two kinds of the same page, and the library app shows both, so one name covers the tool, the CLI, the skill and the app; Sylvain wanted a name of its own, and the line a tide leaves reads as the mark a reader leaves on an agent's page.
 Rule: distribution, command and package tidemark, config ~/.config/tidemark/config.toml (TIDEMARK_CONFIG), variables TIDEMARK_SESSION and TIDEMARK_FIG_OUT, page meta names tidemark-session and tidemark-kind, skill tidemark next to tutor, app name Tidemark; other products using the name are accepted.
 Rule: the former name agent-pages keeps working: the agent-pages command as an alias, the AGENT_PAGES_ variables, ~/.config/agent-pages/config.toml while ~/.config/tidemark/ has none, and the agent-pages-session and agent-pages-kind meta names, which a page loses when its line is rewritten.
-Rule: names no person sees keep the former name: the service worker's caches and messages (renaming them would drop every saved page), localStorage keys, API routes and served paths.
+Rule: internal names follow too: the service worker's caches (the old ones are deleted, so pages saved for offline are downloaded again) and messages, the repo sylvainHellin/tidemark, the checkout ~/code/side-projects/tidemark, its code-sync entry, the systemd unit tidemark.service and the inbox plugins tidemark-inbox; scripts/migrate_template_links.py moves existing pages to the new template folder and meta names.
 Rejected: keeping the names pages (until 2026-11-11) and agent-pages (until 2026-11-30); Navette.
 Source: chat with Sylvain, 2026-11-11; comment export of .sync/2026-11-30_agent-pages-product.html and chat, 2026-11-30.
 Status: accepted

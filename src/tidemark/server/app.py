@@ -41,7 +41,7 @@
   POST /api/send                 {"page": <id>, "id": <send id>, "markdown": <export>, "new"?: true}: Send to agent;
                                  answers at once with the route (live, pending, paseo, resuming, failed, none, new)
   GET  /api/sends?page=<id>      the page's sends, newest first; GET /api/sends/<id>/markdown: a send's export
-  GET  /api/agents/listen?session&pid&host&harness&where   a pi's SSE stream (agent-pages-inbox extension)
+  GET  /api/agents/listen?session&pid&host&harness&where   a pi's SSE stream (tidemark-inbox extension)
   POST /api/agents/claim/<id> {pid, host}, /release/<id>, /started/<id>; DELETE /api/agents/<session>   the same pi
 
 Every URL the UI uses is relative, so the app works at the server root and behind a path prefix.

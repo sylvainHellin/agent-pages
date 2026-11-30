@@ -41,7 +41,7 @@ test('the Open pages, newest change first, with the 150 MB budget', async () => 
   const { asked, run } = setup()
   await run(items, 'load')
   assert.equal(asked.length, 1)
-  assert.equal(asked[0].type, 'agent-pages:auto')
+  assert.equal(asked[0].type, 'tidemark:auto')
   assert.deepEqual(asked[0].urls, ['https://box.ts.net/lessons/2026-11-01_x/', 'https://box.ts.net/documents/a/old.html'])
   assert.equal(asked[0].budget, 150e6)
 })

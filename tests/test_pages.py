@@ -333,6 +333,15 @@ class Migration(unittest.TestCase):
         self.assertEqual(counts, {self.page: 3, self.lesson: 1, page: 1})
         self.assertEqual(page.read_text(), f'<link rel="stylesheet" href="{TEMPLATE_DIR.as_uri()}/report.css">\n')
         self.assertEqual(migrate.default_old()[1], Path.home() / "code/side-projects/pages/template")
+        self.assertEqual(migrate.default_old()[2], Path.home() / "code/side-projects/agent-pages/template")
+
+    def test_meta_names_from_before_tidemark(self):
+        page = self.root / "c" / "lesson.html"
+        page.parent.mkdir(parents=True)
+        page.write_text('<meta name="agent-pages-kind" content="lesson">\n<meta name="agent-pages-session" content="a">\n')
+        changed = migrate.migrate([self.root], self.old, TEMPLATE_DIR, dry_run=False, backup=None)
+        self.assertEqual({p: n for p, n, _ in changed}[page], 2)
+        self.assertEqual(page.read_text(), '<meta name="tidemark-kind" content="lesson">\n<meta name="tidemark-session" content="a">\n')
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 /* Tidemark service worker: the app and every page opened before stay readable with no connection, and open from
-   the cache first. Its caches and messages keep the former name agent-pages, so no saved page is lost.
+   the cache first.
    Served by the server at the app root (/sw.js, Cache-Control no-cache), so its scope covers the app,
    /app/ and every page under a root, including the pages the app shows in its same-origin iframe.
 
@@ -8,37 +8,38 @@
      the app shell, pages, _template/*, lessons/_assets/*, same-origin images, fonts, CSS, JS
                                     stale-while-revalidate: the cached copy at once, then a background request with
                                     the cached ETag (If-None-Match); a changed page or shell is posted to the app
-                                    ({type: 'agent-pages:updated', url, shell}), which offers a reload
+                                    ({type: 'tidemark:updated', url, shell}), which offers a reload
      a reload of any of these       network first, the cached copy when offline
      api/items, api/projects, api/theme.css
                                     network first, the cached copy when offline, so the list shows on a train
      the rest of api/*, other methods, Range requests, media, other origins
                                     never cached
    Messages from the app (an answer on the message port):
-     {type: 'agent-pages:prefetch', urls, budget}   Download for offline: pages with the template files and images they
+     {type: 'tidemark:prefetch', urls, budget}   Download for offline: pages with the template files and images they
                                                     reference; a page saved so is never evicted by auto below
-     {type: 'agent-pages:auto', urls, budget}       every Open page (urls, newest first): each page asked with its cached
+     {type: 'tidemark:auto', urls, budget}       every Open page (urls, newest first): each page asked with its cached
                                                     ETag (304: nothing downloaded), two at a time, with what it references,
                                                     until the pages and files of the list pass budget (150 MB), the rest not
                                                     saved; then the pages this saved before that are no longer in urls, or
                                                     are past the budget, are evicted with the files they added that no saved
                                                     page still uses (a page it could not reach keeps its copy, and a page
                                                     opened in the app is never evicted)
-     {type: 'agent-pages:auto-stop'}                the switch turned off: the run going on asks for nothing more, still
+     {type: 'tidemark:auto-stop'}                the switch turned off: the run going on asks for nothing more, still
                                                     evicts the pages no longer in its urls, and answers {stopped: true}
-     {type: 'agent-pages:warm', urls}               what the app loaded before this worker controlled it
-     {type: 'agent-pages:cached'}                   the pages that are saved, {urls: [...]}
-   Network state changes are posted as {type: 'agent-pages:net', online}, a page put in the cache as
-   {type: 'agent-pages:saved', url}, the progress of auto as {type: 'agent-pages:progress', done, total, running}.
-   Bump VERSION when the cache layout changes: activate deletes every agent-pages cache of another version. */
-var AgentPagesSW = (function () {
+     {type: 'tidemark:warm', urls}               what the app loaded before this worker controlled it
+     {type: 'tidemark:cached'}                   the pages that are saved, {urls: [...]}
+   Network state changes are posted as {type: 'tidemark:net', online}, a page put in the cache as
+   {type: 'tidemark:saved', url}, the progress of auto as {type: 'tidemark:progress', done, total, running}.
+   Bump VERSION when the cache layout changes: activate deletes every tidemark cache of another version, and the caches of the
+   former name agent-pages. */
+var TidemarkSW = (function () {
   'use strict'
   var VERSION = 'v1'
   var CACHES = {
-    assets: 'agent-pages-assets-' + VERSION,
-    pages: 'agent-pages-pages-' + VERSION,
-    api: 'agent-pages-api-' + VERSION,
-    meta: 'agent-pages-meta-' + VERSION, // the record of what auto saved
+    assets: 'tidemark-assets-' + VERSION,
+    pages: 'tidemark-pages-' + VERSION,
+    api: 'tidemark-api-' + VERSION,
+    meta: 'tidemark-meta-' + VERSION, // the record of what auto saved
   }
   var API_LISTS = { 'api/items': 1, 'api/projects': 1, 'api/theme.css': 1 }
   var NEVER = { 'sw.js': 1, healthz: 1, 'index.json': 1 }
@@ -151,7 +152,7 @@ var AgentPagesSW = (function () {
 
 if (typeof self !== 'undefined' && typeof self.addEventListener === 'function' && self.registration) {
   ;(function () {
-    var SW = AgentPagesSW
+    var SW = TidemarkSW
     var scope = self.registration.scope
     var online = true
 
@@ -169,7 +170,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function' &
     function net(ok) {
       if (ok === online) return
       online = ok
-      post({ type: 'agent-pages:net', online: ok })
+      post({ type: 'tidemark:net', online: ok })
     }
     function fetchNet(input, init) {
       return fetch(input, init).then(
@@ -188,7 +189,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function' &
       if (!cacheable(res)) return Promise.resolve(false)
       var copy = res.clone()
       return caches.open(s.cache).then(function (c) { return c.put(s.key, copy) }).then(function () {
-        if (s.notify && !s.shell) post({ type: 'agent-pages:saved', url: s.key })
+        if (s.notify && !s.shell) post({ type: 'tidemark:saved', url: s.key })
         return true
       }, function () { return false })
     }
@@ -252,7 +253,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function' &
             return ready.then(function () { return store(s, res) }).then(function () {
               if (!changed) return
               if (s.shell) prune(s.key, t[1]).catch(function () {})
-              return post({ type: 'agent-pages:updated', url: s.key, shell: s.shell })
+              return post({ type: 'tidemark:updated', url: s.key, shell: s.shell })
             })
           })
         })
@@ -301,7 +302,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function' &
     /* The record: pages, the pages auto saved that were not in the cache before, each with the files it added
        ({pageUrl: [fileUrl]}); manual, the pages saved with Download ({pageUrl: 1}), which auto never takes back.
        Updates run one after the other; a change that returns false writes nothing. */
-    var AUTO_KEY = new URL('.agent-pages-auto.json', scope).href
+    var AUTO_KEY = new URL('.tidemark-auto.json', scope).href
     var autoQueue = Promise.resolve()
     function readAuto() {
       return caches.open(SW.CACHES.meta).then(function (c) { return c.match(AUTO_KEY) })
@@ -383,9 +384,9 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function' &
       }).then(function () { return out })
     }
 
-    /* Every Open page saved (agent-pages:auto, see the top of the file). */
+    /* Every Open page saved (tidemark:auto, see the top of the file). */
     var autoRunning = false
-    var autoHalt = null // stops the run going on (agent-pages:auto-stop)
+    var autoHalt = null // stops the run going on (tidemark:auto-stop)
     function autoSave(urls, budget) {
       if (autoRunning) return Promise.resolve({ busy: true })
       autoRunning = true
@@ -407,7 +408,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function' &
         stop = halted = out.stopped = true
       }
       function progress(running) {
-        post({ type: 'agent-pages:progress', done: done, total: pages.length, running: running })
+        post({ type: 'tidemark:progress', done: done, total: pages.length, running: running })
       }
       /* the bytes of u go into the list's total, once; false (and the run stops) when they would pass the budget */
       function count(u, n) {
@@ -595,7 +596,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function' &
     self.addEventListener('activate', function (e) {
       var mine = Object.keys(SW.CACHES).map(function (k) { return SW.CACHES[k] })
       e.waitUntil(caches.keys().then(function (names) {
-        return Promise.all(names.filter(function (n) { return n.indexOf('agent-pages-') === 0 && mine.indexOf(n) < 0 }).map(function (n) { return caches.delete(n) }))
+        return Promise.all(names.filter(function (n) { return (n.indexOf('tidemark-') === 0 || n.indexOf('agent-pages-') === 0) && mine.indexOf(n) < 0 }).map(function (n) { return caches.delete(n) }))
       }).then(function () { return self.clients.claim() }))
     })
     self.addEventListener('fetch', function (e) {
@@ -607,15 +608,15 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function' &
       var d = e.data || {}, port = e.ports && e.ports[0]
       var reply = function (v) { if (port) port.postMessage(v) }
       var job
-      if (d.type === 'agent-pages:prefetch') job = prefetch(d.urls || [], d.budget)
-      else if (d.type === 'agent-pages:auto') job = autoSave(d.urls || [], d.budget)
-      else if (d.type === 'agent-pages:auto-stop') {
+      if (d.type === 'tidemark:prefetch') job = prefetch(d.urls || [], d.budget)
+      else if (d.type === 'tidemark:auto') job = autoSave(d.urls || [], d.budget)
+      else if (d.type === 'tidemark:auto-stop') {
         var halt = autoHalt
         if (halt) halt()
         job = Promise.resolve({ stopped: !!halt })
       }
-      else if (d.type === 'agent-pages:warm') job = warm(d.urls).then(function () { return { ok: true } })
-      else if (d.type === 'agent-pages:cached') job = cachedPages().then(function (urls) { return { urls: urls, online: online } })
+      else if (d.type === 'tidemark:warm') job = warm(d.urls).then(function () { return { ok: true } })
+      else if (d.type === 'tidemark:cached') job = cachedPages().then(function (urls) { return { urls: urls, online: online } })
       else return
       e.waitUntil(job.then(reply, function (err) { reply({ error: String((err && err.message) || err) }) }))
     })

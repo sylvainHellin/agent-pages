@@ -15,17 +15,17 @@ const within = (p, ms = 1000) => {
 
 test('askWorker: the worker never registered (ready never resolves), it rejects after the timeout', async () => {
   const container = { ready: never(), controller: null }
-  await assert.rejects(within(askWorker(container, { type: 'agent-pages:prefetch' }, 30)), /did not answer/)
+  await assert.rejects(within(askWorker(container, { type: 'tidemark:prefetch' }, 30)), /did not answer/)
 })
 
 test('askWorker: a worker that never answers, it rejects after the timeout', async () => {
   const sw = { postMessage: () => {} }
   const container = { ready: Promise.resolve({ active: sw }), controller: sw }
-  await assert.rejects(within(askWorker(container, { type: 'agent-pages:cached' }, 30)), /did not answer/)
+  await assert.rejects(within(askWorker(container, { type: 'tidemark:cached' }, 30)), /did not answer/)
 })
 
 test('askWorker: the answer on the message port', async () => {
   const sw = { postMessage: (msg, [port]) => port.postMessage({ echo: msg.type }) }
   const container = { ready: Promise.resolve({ active: sw }), controller: null }
-  assert.deepEqual(await within(askWorker(container, { type: 'agent-pages:cached' }, 500)), { echo: 'agent-pages:cached' })
+  assert.deepEqual(await within(askWorker(container, { type: 'tidemark:cached' }, 500)), { echo: 'tidemark:cached' })
 })

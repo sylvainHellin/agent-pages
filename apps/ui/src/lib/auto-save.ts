@@ -1,5 +1,5 @@
 /* Every Open page downloaded for the train: when the app asks its offline worker to save the pages whose status is
-   open (public/sw.js, agent-pages:auto), and the switch that turns it off. iOS cannot tell Wi-Fi from cellular, so the
+   open (public/sw.js, tidemark:auto), and the switch that turns it off. iOS cannot tell Wi-Fi from cellular, so the
    reader turns it off on a cellular-heavy day instead (.agents/research/2026-11-21-pwa-offline.md, section 2).
    No imports, so tests/auto-save.test.mjs runs it under node; offline.ts wires it to the worker. */
 
@@ -18,7 +18,7 @@ export interface AutoResult {
   failed: string[]
   evicted: string[]
   busy?: boolean
-  /** the switch was turned off during the run (agent-pages:auto-stop) */
+  /** the switch was turned off during the run (tidemark:auto-stop) */
   stopped?: boolean
   error?: string
 }
@@ -32,7 +32,7 @@ export interface AutoDeps {
   now(): number
   /** a server path (/documents/x.html) to its full URL */
   toUrl(path: string): string
-  ask(msg: { type: 'agent-pages:auto'; urls: string[]; budget: number }): Promise<AutoResult>
+  ask(msg: { type: 'tidemark:auto'; urls: string[]; budget: number }): Promise<AutoResult>
   /** after the worker answered or the ask failed (busy, error, timeout too): offline.ts clears its progress badge */
   settled?(): void
 }
@@ -55,7 +55,7 @@ export function autoSaver(deps: AutoDeps) {
         .filter((i) => i.status === 'open')
         .sort((a, b) => b.changed - a.changed)
         .map((i) => deps.toUrl(i.url))
-      return await deps.ask({ type: 'agent-pages:auto', urls, budget: AUTO_BUDGET })
+      return await deps.ask({ type: 'tidemark:auto', urls, budget: AUTO_BUDGET })
     } finally {
       running = false
       deps.settled?.()

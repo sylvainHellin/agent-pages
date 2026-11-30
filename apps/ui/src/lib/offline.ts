@@ -52,7 +52,7 @@ async function ask<T>(msg: Msg, timeout = 10_000): Promise<T> {
 
 export async function refreshSaved(): Promise<void> {
   try {
-    const r = await ask<{ urls?: string[]; online?: boolean }>({ type: 'agent-pages:cached' })
+    const r = await ask<{ urls?: string[]; online?: boolean }>({ type: 'tidemark:cached' })
     saved = new Set((r.urls || []).map((u) => new URL(u).pathname))
     workerOffline = r.online === false // the worker's last request failed, even if the browser thinks it is online
     emit()
@@ -64,7 +64,7 @@ export async function refreshSaved(): Promise<void> {
 /** Download pages (their HTML, the template files and the images they reference) for offline reading,
     adding at most `budget` bytes; files already saved cost nothing. */
 export async function prefetchPages(urls: string[], { budget = 50e6 }: { budget?: number } = {}): Promise<PrefetchResult> {
-  const r = await ask<PrefetchResult>({ type: 'agent-pages:prefetch', urls: urls.map((u) => rootUrl(u.replace(/^\//, ''))), budget }, 300_000)
+  const r = await ask<PrefetchResult>({ type: 'tidemark:prefetch', urls: urls.map((u) => rootUrl(u.replace(/^\//, ''))), budget }, 300_000)
   if (r.error) throw new Error(r.error)
   refreshSaved()
   return r
@@ -116,7 +116,7 @@ export function setAutoSave(on: boolean, items: { url: string; status: string; c
   writeAutoSetting(localStorage, on)
   emit()
   if (on && items) autoSave(items, 'switch')
-  if (!on && supported()) ask({ type: 'agent-pages:auto-stop' }).catch(() => {})
+  if (!on && supported()) ask({ type: 'tidemark:auto-stop' }).catch(() => {})
 }
 
 /* The lists the app's first screen loads (store.ts loadPages); the worker keeps their last copy for offline use.
@@ -142,20 +142,20 @@ function loadedUrls(): string[] {
 
 function onMessage(e: MessageEvent) {
   const d = (e.data || {}) as Msg
-  if (d.type === 'agent-pages:net') {
+  if (d.type === 'tidemark:net') {
     workerOffline = d.online === false
     emit()
-  } else if (d.type === 'agent-pages:progress') {
+  } else if (d.type === 'tidemark:progress') {
     const total = Number(d.total) || 0
     saving = d.running && total ? { done: Number(d.done) || 0, total } : null
     emit()
-  } else if (d.type === 'agent-pages:saved' && typeof d.url === 'string') {
+  } else if (d.type === 'tidemark:saved' && typeof d.url === 'string') {
     const p = new URL(d.url).pathname
     if (!saved.has(p)) {
       saved = new Set(saved).add(p)
       emit()
     }
-  } else if (d.type === 'agent-pages:updated' && typeof d.url === 'string') {
+  } else if (d.type === 'tidemark:updated' && typeof d.url === 'string') {
     const url = d.url
     if (d.shell) {
       if (new URL(url).pathname !== location.pathname.replace(/index\.html$/, '')) return
@@ -193,7 +193,7 @@ export function startOffline(): void {
   if (first) {
     navigator.serviceWorker.addEventListener(
       'controllerchange',
-      () => ask({ type: 'agent-pages:warm', urls: loadedUrls() }, 60_000).then(refreshSaved, () => {}),
+      () => ask({ type: 'tidemark:warm', urls: loadedUrls() }, 60_000).then(refreshSaved, () => {}),
       { once: true },
     )
   }

@@ -29,7 +29,7 @@ Sylvain Hellin built the page template, the `tidemark` CLI and the skills.
 Requirements: git and [uv](https://docs.astral.sh/uv/); Node and pnpm to build the library app; for TikZ figures, tectonic, pdftoppm (poppler) and a checkout of [tex-fig](https://github.com/sylvainHellin/tex-fig).
 
 ```bash
-git clone https://github.com/sylvainHellin/agent-pages.git ~/code/tidemark
+git clone https://github.com/sylvainHellin/tidemark.git ~/code/tidemark
 mkdir -p ~/.config/tidemark
 cp ~/code/tidemark/config.example.toml ~/.config/tidemark/config.toml
 ```
@@ -130,12 +130,12 @@ The targets are the ids in the page's session line, newest first: pi session ids
 Routing is live first: a connected pi of an older session gets the send now rather than leaving it to wait for a newer session whose pi is registered but away (a sleeping Mac).
 Only a send made in the server's first minute, while the pis reconnect, waits for the newest registered session instead of going to the first pi that comes back; after that minute it is routed live first like any other.
 
-A pi reaches the server through the `agent-pages-inbox` pi extension (in Sylvain's dotfiles, `pi/.config/pi/extensions/agent-pages-inbox`).
+A pi reaches the server through the `tidemark-inbox` pi extension (in Sylvain's dotfiles, `pi/.config/pi/extensions/tidemark-inbox`).
 On every session start it holds one stream, `GET /api/agents/listen`, naming its session, pid, host and harness (`paseo`, `herdr` for an hc terminal, else `pi`), and it reads the server's address from `base_url`.
 The server keeps one stream per session, sends a heartbeat every 20 s, drops a stream the moment its socket closes, and tells an older stream of the same session `superseded` when a new pi takes it.
 A pi loads extensions when it starts, so each running pi needs `/reload` or a restart once after the extension is installed.
 
-An Amp thread reaches the server through the `agent-pages-inbox` Amp plugin (in Sylvain's dotfiles, `amp/.config/amp/plugins/agent-pages-inbox`, stowed to `~/.config/amp/plugins/`).
+An Amp thread reaches the server through the `tidemark-inbox` Amp plugin (in Sylvain's dotfiles, `amp/.config/amp/plugins/tidemark-inbox`, stowed to `~/.config/amp/plugins/`).
 Its one process holds a stream for every thread it sees start, with the harness `herdr` in an hc terminal, else `amp`, and the plugin's pid.
 It appends a send to its thread as a steering message, which Amp queues behind the work in progress and keeps in the thread, so the plugin reports the send started as soon as Amp accepts it.
 An Amp thread has no Paseo agent or session file on the server, so with no stream and no registration its send is `none`.

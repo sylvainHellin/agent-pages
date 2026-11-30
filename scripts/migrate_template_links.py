@@ -6,9 +6,10 @@
 Rewrites in every .html/.htm page under the roots (default: the config's roots):
   file://<old template folder>/<file>   ->  file://<repo>/template/<file>   (report.css, report.js, favicon.png, ...)
   ../_assets/theme-tum.css              ->  ../_assets/themes/tum.css       (lesson pages)
+  agent-pages-session, agent-pages-kind ->  tidemark-session, tidemark-kind (meta names before the rename)
 The old folders default to ~/Documents/perso/03-resources/templates/report-html (the template before it moved
-into the repo) and ~/code/side-projects/pages/template (the repo before its rename to tidemark); --old,
-repeatable, replaces them.
+into the repo), ~/code/side-projects/pages/template (the repo before its rename to agent-pages) and
+~/code/side-projects/agent-pages/template (before the rename to Tidemark); --old, repeatable, replaces them.
 Folders that hold no pages of their own (node_modules, dist, build, .git, sync version folders ...) and the
 old template folders themselves are skipped, as are symlinked files and folders.
 --backup copies each file it changes to <backup>/<absolute path> before writing it. Standard library only.
@@ -29,8 +30,10 @@ SKIP_DIRS = {
     "site-packages", "node_modules", "dist", "build", "_site", ".next", ".svelte-kit", ".nuxt", ".parcel-cache",
 }
 PAGE_EXT = {".html", ".htm"}
-LESSON_RENAMES = {
+RENAMES = {
     '"../_assets/theme-tum.css"': '"../_assets/themes/tum.css"',
+    'name="agent-pages-session"': 'name="tidemark-session"',
+    'name="agent-pages-kind"': 'name="tidemark-kind"',
 }
 
 
@@ -38,6 +41,7 @@ def default_old() -> list[Path]:
     return [
         Path.home() / "Documents/perso/03-resources/templates/report-html",
         Path.home() / "code/side-projects/pages/template",
+        Path.home() / "code/side-projects/agent-pages/template",
     ]
 
 
@@ -65,7 +69,7 @@ def rewrite(text: str, old_url: str | list[str], new_dir: Path) -> tuple[str, in
                 missing.append(url + name)
             i = end
         text = "".join(out)
-    for a, b in LESSON_RENAMES.items():
+    for a, b in RENAMES.items():
         n = text.count(a)
         if n:
             text = text.replace(a, b)
@@ -105,7 +109,7 @@ def migrate(roots: list[Path], old_dir: Path | list[Path], new_dir: Path, dry_ru
                 text = p.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            if not any(u in text for u in old_urls) and not any(a in text for a in LESSON_RENAMES):
+            if not any(u in text for u in old_urls) and not any(a in text for a in RENAMES):
                 continue
             new, n, missing = rewrite(text, old_urls, new_dir)
             if n == 0:
@@ -129,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("roots", nargs="*", type=Path, help="folders to scan (default: the config's roots)")
     ap.add_argument("--old", type=Path, action="append",
-                    help="old template folder, repeatable (default: the report-html folder and ~/code/side-projects/pages/template)")
+                    help="old template folder, repeatable (default: the report-html folder and the template folders of the repo under its names pages and agent-pages)")
     ap.add_argument("--new", type=Path, default=TEMPLATE_DIR, help="new template folder (default: the repo template)")
     ap.add_argument("--dry-run", action="store_true", help="list the pages without changing them")
     ap.add_argument("--list", type=Path, help="write the list of pages (one per line) to this file")

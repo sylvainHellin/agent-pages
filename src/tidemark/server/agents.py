@@ -1,6 +1,6 @@
 """Send to agent: a page's comment export goes to the agent session that wrote it, queued until its turn ends.
 
-The agents: every pi with the agent-pages-inbox extension holds one SSE stream,
+The agents: every pi with the tidemark-inbox extension holds one SSE stream,
 GET /api/agents/listen?session&pid&host&harness&where. The server keeps one stream per session id (a new one gets
 the session, the old one gets the event `superseded` and is closed), writes a comment line every HEARTBEAT_S, and
 select()s the socket so a closed connection drops its entry at once. The registration is also kept in

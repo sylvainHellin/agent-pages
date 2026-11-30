@@ -96,7 +96,7 @@ def until(cond, timeout: float = 5.0, what: str = "condition"):
 
 
 class SSE:
-    """A raw listener connection, as the agent-pages-inbox extension opens it; collects events and comments."""
+    """A raw listener connection, as the tidemark-inbox extension opens it; collects events and comments."""
 
     def __init__(self, port: int, session: str, pid: int | None = None, host: str = HOST, harness: str = "herdr",
                  where: str = "t17"):

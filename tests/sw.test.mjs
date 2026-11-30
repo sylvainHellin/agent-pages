@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import vm from 'node:vm'
 
 const SRC = readFileSync(new URL('../apps/ui/public/sw.js', import.meta.url), 'utf8')
-const SW = vm.runInNewContext(`${SRC}\n;AgentPagesSW`, { URL, console })
+const SW = vm.runInNewContext(`${SRC}\n;TidemarkSW`, { URL, console })
 const SCOPE = 'https://box.ts.net:8443/'
 
 const req = (path, o = {}) => ({ url: new URL(path, SCOPE).href, method: 'GET', ...o })
@@ -35,7 +35,7 @@ test('the app shell is stale-while-revalidate, one entry per entry point', () =>
 })
 
 test('pages, template files, images and fonts are stale-while-revalidate; only pages report changes', () => {
-  const page = SW.strategy(req('code/side-projects/agent-pages/sync/plan.html', { mode: 'navigate' }), SCOPE)
+  const page = SW.strategy(req('code/side-projects/tidemark/sync/plan.html', { mode: 'navigate' }), SCOPE)
   assert.deepEqual([page.kind, page.cache, page.notify, page.shell], ['swr', SW.CACHES.pages, true, false])
   assert.equal(SW.strategy(req('lessons/2026-01-02_x/'), SCOPE).notify, true) // a lesson, even prefetched without navigate
   for (const p of ['_template/report.css', '_template/report.js', '_template/review-sync.js', '_template/fonts/serif-kr.woff2',
@@ -269,7 +269,7 @@ test('a new shell is stored and announced although its icon, manifest and theme 
   await w.open(SCOPE)
   assert.equal(await w.text(SW.CACHES.pages, SCOPE), NEW_SHELL)
   assert.equal(await w.text(SW.CACHES.assets, SCOPE + 'assets/index-NEW.js'), 'export {}')
-  assert.deepEqual(w.posted.filter((m) => m.type === 'agent-pages:updated').map((m) => [m.url, m.shell]), [[SCOPE, true]])
+  assert.deepEqual(w.posted.filter((m) => m.type === 'tidemark:updated').map((m) => [m.url, m.shell]), [[SCOPE, true]])
 })
 
 test('a new shell whose hashed asset cannot be cached is neither stored nor announced (it would not work offline)', async () => {
@@ -277,11 +277,11 @@ test('a new shell whose hashed asset cannot be cached is neither stored nor anno
   await w.put(SW.CACHES.pages, SCOPE, '<!doctype html>old shell', '"old"')
   await w.open(SCOPE)
   assert.equal(await w.text(SW.CACHES.pages, SCOPE), '<!doctype html>old shell')
-  assert.deepEqual(w.posted.filter((m) => m.type === 'agent-pages:updated'), [])
+  assert.deepEqual(w.posted.filter((m) => m.type === 'tidemark:updated'), [])
 })
 
 // The lists the app's first screen loads (store.ts loadPages) and the ones it asks the worker to keep after a fresh
-// install (offline.ts LISTS, sent with agent-pages:warm once the worker controls the app).
+// install (offline.ts LISTS, sent with tidemark:warm once the worker controls the app).
 const STORE = readFileSync(new URL('../apps/ui/src/lib/store.ts', import.meta.url), 'utf8')
 const OFFLINE = readFileSync(new URL('../apps/ui/src/lib/offline.ts', import.meta.url), 'utf8')
 const loadPagesSrc = STORE.slice(STORE.indexOf('async loadPages()'), STORE.indexOf('async loadInbox()'))
@@ -292,7 +292,7 @@ test('after a fresh install, with the network down, the lists the app loads come
   assert.ok(LIST_CALLS.includes('api/items'), LIST_CALLS.join())
   assert.deepEqual(LISTS, LIST_CALLS)
   const w = worker({ 'api/items': '{"items":[{"id":"a"}]}', 'api/projects': '{"projects":[]}' })
-  await w.ask({ type: 'agent-pages:warm', urls: [SCOPE, ...LISTS.map((p) => SCOPE + p)] })
+  await w.ask({ type: 'tidemark:warm', urls: [SCOPE, ...LISTS.map((p) => SCOPE + p)] })
   w.down = true
   for (const p of LIST_CALLS) {
     const r = await w.request(SCOPE + p)
@@ -302,9 +302,9 @@ test('after a fresh install, with the network down, the lists the app loads come
   assert.deepEqual(w.fetched.map((f) => f[0]).filter((p) => /api\/(pages|lessons)$/.test(p)), [], 'no request for the lists that are gone')
 })
 
-// Every Open page downloaded (agent-pages:auto): the app sends the URLs of the pages whose status is open, newest first.
+// Every Open page downloaded (tidemark:auto): the app sends the URLs of the pages whose status is open, newest first.
 const pageHtml = (img, pad = '') => `<!doctype html><head><link rel="stylesheet" href="/_template/report.css"></head><body>${pad}<img src="${img}"></body>`
-const auto = (w, paths, budget) => w.ask({ type: 'agent-pages:auto', urls: paths.map((p) => SCOPE + p), budget })
+const auto = (w, paths, budget) => w.ask({ type: 'tidemark:auto', urls: paths.map((p) => SCOPE + p), budget })
 const pagesCached = async (w) => (await w.keys(SW.CACHES.pages)).map((u) => u.slice(SCOPE.length)).sort()
 
 test('auto: every open page is saved with its images and stylesheets, two requests at a time, with progress', async () => {
@@ -320,8 +320,8 @@ test('auto: every open page is saved with its images and stylesheets, two reques
   assert.deepEqual([...r.notSaved], [])
   assert.deepEqual(await pagesCached(w), ['_template/report.css', ...[1, 2, 3, 4, 5].flatMap((i) => [`documents/a/img/p${i}.png`, `documents/a/p${i}.html`])].sort())
   assert.equal(w.maxInFlight, 2)
-  const progress = w.posted.filter((m) => m.type === 'agent-pages:progress')
-  assert.deepEqual({ ...progress.at(-1) }, { type: 'agent-pages:progress', done: 5, total: 5, running: false })
+  const progress = w.posted.filter((m) => m.type === 'tidemark:progress')
+  assert.deepEqual({ ...progress.at(-1) }, { type: 'tidemark:progress', done: 5, total: 5, running: false })
   assert.ok(progress.some((m) => m.running && m.done < 5))
 })
 
@@ -378,7 +378,7 @@ test('auto: a page saved with Download while a run is saving it stays the reader
   const w = worker(files)
   w.slow = true
   const run = auto(w, ['documents/a/d1.html', 'documents/a/d2.html'])
-  const download = w.ask({ type: 'agent-pages:prefetch', urls: [SCOPE + 'documents/a/d1.html'] }) // during the run
+  const download = w.ask({ type: 'tidemark:prefetch', urls: [SCOPE + 'documents/a/d1.html'] }) // during the run
   await Promise.all([run, download])
   const r = await auto(w, ['documents/a/other.html']) // d1 and d2 are done now
   assert.deepEqual([...r.evicted].map((u) => u.slice(SCOPE.length)), ['documents/a/d2.html'])
@@ -395,7 +395,7 @@ test('auto: each page goes into the record once saved, so a run cut short (the w
   const run = auto(w, ['documents/a/r1.html', 'documents/a/r2.html'])
   for (let i = 0; i < 50 && !(await w.keys(SW.CACHES.pages)).includes(SCOPE + 'documents/a/img/r1.png'); i++) await new Promise((r) => setTimeout(r, 1))
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0))
-  const rec = JSON.parse((await w.text(SW.CACHES.meta, SCOPE + '.agent-pages-auto.json')) ?? '{}')
+  const rec = JSON.parse((await w.text(SW.CACHES.meta, SCOPE + '.tidemark-auto.json')) ?? '{}')
   assert.deepEqual([...(rec.pages?.[SCOPE + 'documents/a/r1.html'] ?? [])].sort(), [SCOPE + '_template/report.css', SCOPE + 'documents/a/img/r1.png'])
   release()
   await run
@@ -410,7 +410,7 @@ test('auto: the switch turned off stops a run (no new request); the eviction sti
   w.fetched.length = 0
   w.slow = true
   const run = auto(w, ['documents/a/s1.html', 'documents/a/s2.html', 'documents/a/s3.html'])
-  await w.ask({ type: 'agent-pages:auto-stop' })
+  await w.ask({ type: 'tidemark:auto-stop' })
   const r = await run
   assert.deepEqual(w.fetched, [])
   assert.equal(r.stopped, true)
@@ -422,14 +422,14 @@ test('auto: the switch turned off stops a run (no new request); the eviction sti
 
 test('the switch turned off sends the stop message the worker handles', () => {
   const set = OFFLINE.slice(OFFLINE.indexOf('export function setAutoSave'))
-  assert.match(set.slice(0, set.indexOf('\n}\n')), /'agent-pages:auto-stop'/)
-  assert.match(SRC, /d\.type === 'agent-pages:auto-stop'/)
+  assert.match(set.slice(0, set.indexOf('\n}\n')), /'tidemark:auto-stop'/)
+  assert.match(SRC, /d\.type === 'tidemark:auto-stop'/)
 })
 
 test('auto: a record in the first layout ({pageUrl: [fileUrl]}) is read as the pages auto saved', async () => {
   const w = worker({})
   await w.put(SW.CACHES.pages, SCOPE + 'documents/a/old.html', '<!doctype html>old', '"o"')
-  await w.put(SW.CACHES.meta, SCOPE + '.agent-pages-auto.json', JSON.stringify({ [SCOPE + 'documents/a/old.html']: [] }), null, 'application/json')
+  await w.put(SW.CACHES.meta, SCOPE + '.tidemark-auto.json', JSON.stringify({ [SCOPE + 'documents/a/old.html']: [] }), null, 'application/json')
   const r = await auto(w, ['documents/a/other.html'])
   assert.deepEqual([...r.evicted].map((u) => u.slice(SCOPE.length)), ['documents/a/old.html'])
 })
@@ -451,7 +451,7 @@ test('auto: a page no longer open is evicted when it was auto-downloaded; one sa
   const w = worker(files)
   await w.request(SCOPE + 'documents/a/seen.html', { mode: 'navigate', cache: 'default' }) // opened in the app before
   await auto(w, ['documents/a/auto.html', 'documents/a/hand.html', 'documents/a/seen.html', 'documents/a/still.html', 'documents/a/later.html'])
-  await w.ask({ type: 'agent-pages:prefetch', urls: [SCOPE + 'documents/a/hand.html'] }) // Download for offline
+  await w.ask({ type: 'tidemark:prefetch', urls: [SCOPE + 'documents/a/hand.html'] }) // Download for offline
   await w.request(SCOPE + 'documents/a/later.html', { mode: 'navigate', cache: 'default' }) // auto saved it, then it was opened
   const r = await auto(w, ['documents/a/still.html']) // the others are done or archived now
   assert.deepEqual([...r.evicted].map((u) => u.slice(SCOPE.length)), ['documents/a/auto.html'])
@@ -475,7 +475,7 @@ test('Download and auto save the template scripts a served page loads, agent-sen
   const html = servedPage('Answer.')
   const template = ['_template/report.css', '_template/report.js', '_template/review-sync.js', '_template/agent-send.js']
   for (const [how, ask] of [
-    ['Download', (w) => w.ask({ type: 'agent-pages:prefetch', urls: [SCOPE + 'documents/a/p.html'] })],
+    ['Download', (w) => w.ask({ type: 'tidemark:prefetch', urls: [SCOPE + 'documents/a/p.html'] })],
     ['auto', (w) => auto(w, ['documents/a/p.html'])],
   ]) {
     const files = { 'documents/a/p.html': html }
