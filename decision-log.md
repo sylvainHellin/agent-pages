@@ -18,7 +18,7 @@ Status: accepted
 Why: Sylvain runs most agents in Amp, also inside herdr, and Send to agent only knew pi session ids (UUIDs).
 Rule: a page's session line may hold Amp thread ids (`T-` and a UUID); `tidemark new` and `session --add` record `$AMP_CURRENT_THREAD_ID` after `$TIDEMARK_SESSION` and `$PI_SESSION_ID`, so a pi started from an Amp shell still records its own session.
 Rule: the server registers and routes an Amp thread like a pi session (harness `amp`, or `herdr` with its terminal); with no stream and no registration the send is `none`, since an Amp thread has no Paseo agent or session file to resume.
-Rule: the `agent-pages-inbox` Amp plugin (Sylvain's dotfiles) listens for every thread its process sees start, appends a send with `appendUserMessage(..., {steer: true})` and reports it started as soon as the append succeeds, since Amp keeps queued messages in the thread rather than in the plugin's memory.
+Rule: the `tidemark-inbox` Amp plugin (Sylvain's dotfiles) listens for every thread its process sees start, appends a send with `appendUserMessage(..., {steer: true})` and reports it started as soon as the append succeeds, since Amp keeps queued messages in the thread rather than in the plugin's memory.
 Rule: on dispose it releases only the claims it has not appended yet, then deletes each live thread's registration.
 Rejected: matching the appended text against `agent.start` (a steering message may join a turn without one, and a plugin reload would lose the ledger); porting the pi extension's compaction gate (Amp exposes no compaction events).
 Source: Sylvain's session, 2026-11-28.
@@ -53,7 +53,7 @@ Source: dispatch brief from Sylvain's session, 2026-11-18.
 Status: accepted
 
 ## 2026-11-18 - A repo's .sync folder under a root is served; every other hidden folder stays private
-Why: the skills tell agents to save a page in the repo's .sync/, and ~/Documents/basenord became a git repo with a real .sync/ folder, which the server and agent-pages url refused as hidden.
+Why: the skills tell agents to save a page in the repo's .sync/, and ~/Documents/basenord became a git repo with a real .sync/ folder, which the server and tidemark url refused as hidden.
 Rule: a path segment named exactly .sync passes the hidden-folder check in the server (pages, their assets, the index and the app's listing) and in tidemark url and open; reports.hidden() is the one check for both.
 Rule: every other dot segment (.git, .agents, .stversions, dotfiles) and SKIP_DIRS stay refused, including below .sync (.sync/.cache); the CLI now refuses SKIP_DIRS as the server does.
 Rule: the app groups a page in <area>/<repo>/.sync/ under <area>/<repo>, as it groups the code root's mirrored <org>/<repo>/sync/.
@@ -104,7 +104,7 @@ Rejected: his default of Vim keys off everywhere; keeping his fork inside the ap
 Source: report comment export on 2026-11-10_tutor-library-review.html.
 Status: accepted
 
-## 2026-11-11 - The code lives in the repo sylvainHellin/agent-pages; Suhyung is credited in the README and the LICENSE
+## 2026-11-11 - The code lives in the repo sylvainHellin/tidemark; Suhyung is credited in the README and the LICENSE
 Why: the zip had no history or license; his share package was the first commit until the history was squashed for the public release on 2026-11-12, and GitHub never showed it under his name anyway.
 Rejected: the names lesson-library, readback, folio and margin.
 Source: report comment exports on 2026-11-10_tutor-library-review.html and 2026-11-11_page-kit-project.html; chat with Sylvain, 2026-11-12.
@@ -124,7 +124,7 @@ Rejected: publishing the history as it was; rewriting it file by file with filte
 Source: Suhyung's mail of 2026-11-12; report comment export of 2026-11-12.
 Status: accepted
 
-## 2026-11-11 - Served from the home server on 127.0.0.1:8095 (systemd user unit agent-pages.service), published on the tailnet only with tailscale serve on ports 15443 and 16443
+## 2026-11-11 - Served from the home server on 127.0.0.1:8095 (systemd user unit tidemark.service), published on the tailnet only with tailscale serve on ports 15443 and 16443
 Why: the server has no login, so Tailscale is the access control, as for report-web; HTTPS lets the Export button write to the clipboard.
 Rule: one process for report pages, lessons and the app; 15443 keeps report-web's page links working and 16443 the phone app's, and the old lesson server port 8320 is gone.
 Rejected: Funnel or any public port.
@@ -147,7 +147,7 @@ Status: accepted
 
 ## 2026-11-11 - agent-setup points to this repo for report pages and lessons instead of carrying its own template and tutor skill
 Why: agent-setup is public for students, and since this repo went public on 2026-11-12 a pointer reaches them; two copies would drift.
-Rule: agent-setup's README, TOOLS.md and skills README name this repo, and its pi settings example lists ~/code/agent-pages/skills; this README's Install and Configure must keep working from a fresh clone with an empty config.
+Rule: agent-setup's README, TOOLS.md and skills README name this repo, and its pi settings example lists ~/code/tidemark/skills; this README's Install and Configure must keep working from a fresh clone with an empty config.
 Rejected: keeping the copies in agent-setup (done only while this repo was private).
 Source: chat with Sylvain, 2026-11-11 and 2026-11-18 (PERSO-299).
 Status: accepted
@@ -191,7 +191,7 @@ Status: accepted
 
 ## 2026-11-22 - Send to agent delivers a page's export into the pi session that wrote it, live if one holds it, else resumed in the Paseo workspace pages
 Why: one button replaces copying the export into the right session; Export stays for any other place.
-Rule: a running pi with the agent-pages-inbox extension registers its session on start and holds one idle SSE stream to the server; no polling, and it deregisters on exit.
+Rule: a running pi with the tidemark-inbox extension registers its session on start and holds one idle SSE stream to the server; no polling, and it deregisters on exit.
 Rule: an export for a live session is queued as a follow-up, so a busy agent finishes its turn first; the session is always continued, never forked.
 Rule: a session nobody holds is resumed with paseo import into the Paseo workspace pages (folder ~/pages); a session that may be held by a pi without the extension (a pi in its folder on this host, or its file written in the last 2 minutes) is not resumed without Resume anyway; a session with no file on the server offers Start a new agent.
 Rule: a page records only harness names and session ids; the commands per harness ([harness.paseo] import, send, new, inspect) live in the user config and run as argv with no shell, so nothing from a page reaches a command except validated ids.
