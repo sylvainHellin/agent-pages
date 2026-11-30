@@ -155,14 +155,16 @@ The server adds that script and the page's id to every page it serves with the r
   The page then offers Resume anyway, `POST /api/send` with `"force": true`, which skips this check only.
   A pi names itself `pi` in `/proc/<pid>/comm` and loses its arguments from `/proc/<pid>/cmdline`, so the folder is usually what finds it.
 - `failed`: the session file changed in the last 2 minutes (a pi without the extension may have it open, forced or not), or the session's working folder is gone; the Export button still works.
-- `none`: nothing holds or stores the sessions; the page then offers Start a new agent, `POST /api/send` with `"new": true`, which starts a Paseo agent in the page's folder on the export and adds its session to the page.
+- `none`: nothing holds or stores the sessions; the page then offers Start a new agent, `POST /api/send` with `"new": true`, which starts an agent of the config's `[harness] new_agent` on the export and adds its session to the page.
+  By default it is an Amp thread: the server runs `[harness.amp] new` (`amp --execute <prompt> --stream-json`) in the page's folder, records the thread id the first stream line names, and leaves the command running to the end of the turn; an `--executor runner:<id>` in that command line runs the thread in an Amp runner, which keeps it going if the server restarts.
+  With `new_agent = "paseo"` it starts a Paseo agent in the page's folder and records its pi session once Paseo stores it.
 
-The page is listed as Sent when the delivery starts (the pi reports the queued message starting, or the server's Paseo command succeeded), so it reads as Open again once the agent revises the file; a claim that is released or taken back leaves the page as it was.
+The page is listed as Sent when the delivery starts (the pi reports the queued message starting, the server's Paseo command succeeded, or Amp named the new thread), so it reads as Open again once the agent revises the file; a claim that is released or taken back leaves the page as it was.
 A claimed send that never started goes back to pending when its pi releases it, or when the session registers again and the claiming pi is gone: a dead process on the server's machine, or a new pi on the claimer's own machine (the server cannot look into another machine's processes).
 Two pi on the same session on one other machine can therefore both deliver a send; this gap is accepted.
 A click while a send waits makes a new send, which cancels the page's send only while no agent has taken it yet (state `pending`); once a send is claimed, the page disables its buttons until the send is final, so a click cannot deliver the export twice.
 `GET /api/sends?page=<page id>` lists a page's sends with their state: `pending`, `claimed`, `started`, `failed`, `held`, `cancelled` when a newer send of the page replaced one still pending, or `none` when a send found no agent after waiting out the server's first minute or a busy Paseo agent, so the page offers Start a new agent.
-The Paseo command lines are the config's `[harness.paseo]` keys; each runs as an argument list with no shell, and only UUIDs, the hex page id and paths the server chose fill their placeholders.
+The Paseo command lines are the config's `[harness.paseo]` keys and Amp's is `[harness.amp] new`; each runs as an argument list with no shell, and only UUIDs, the hex page id and paths the server chose fill their placeholders.
 
 ## Agent skills
 

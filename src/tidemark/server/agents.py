@@ -25,8 +25,10 @@ repeat is the same send) and the export beside it as <id>.md, then picks a route
             stored with where = that pi's folder; the app offers Resume anyway, POST /api/send {..., "force": true},
             which skips this check only
   failed    the session file was written in the last FRESH_S (forced or not), or its working folder is gone
-  none      none of these: the app offers a new agent, POST /api/send {..., "new": true}, which runs `new` in the
-            page's folder and adds the new agent's session to the page
+  none      none of these: the app offers a new agent, POST /api/send {..., "new": true}, which runs the `new` command
+            of [harness] new_agent in the page's folder and adds the new agent's session to the page: an Amp thread
+            (the default; its id as soon as `amp --execute --stream-json` prints it, the command then runs on to the
+            end of the turn) or a Paseo agent (its pi session id once Paseo stores it)
 POST /api/agents/release/<id> hands a claimed send that did not start back (pending, pushed again); a new
 registration of the session takes back its claimed sends that never started when their claimer is gone: a dead pid on
 this host, or for a claimer on another host a registration from that host with another pid. GET /api/sends?page=<id> lists
@@ -44,6 +46,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import re
 import select
 import shutil
@@ -54,7 +57,7 @@ import threading
 import time
 from pathlib import Path
 
-from ..config import PLACEHOLDER_RE, default_paseo
+from ..config import PLACEHOLDER_RE, default_amp, default_paseo
 from ..page import add_session
 from . import library
 
@@ -76,13 +79,16 @@ COMMAND_S = 120  # one Paseo command
 INSPECT_S = 5  # `paseo inspect`, run inside POST /api/send: past this, Paseo's stored status answers
 SESSION_WAIT_S = 30  # how long a new agent gets to name its session
 SERVER_ROUTES = ("paseo", "resuming", "new")  # sends the server claims itself
-DROP_ENV = ("PASEO_AGENT_ID", "PASEO_AGENT_CWD")  # set in an agent's shell, they would pull new agents into it
+# set in an agent's shell, they would pull new agents into it
+DROP_ENV = ("PASEO_AGENT_ID", "PASEO_AGENT_CWD", "AMP_CURRENT_THREAD_ID")
 
 DATA = library.DATA
 AGENTS = DATA / "agents"
 SENDS = DATA / "sends"
 PAGES_DIR = Path.home() / "pages"
-COMMANDS: dict[str, list[str]] = {}
+COMMANDS: dict[str, list[str]] = {}  # [harness.paseo]
+AMP_COMMANDS: dict[str, list[str]] = default_amp()  # [harness.amp]
+NEW_AGENT = "amp"  # [harness] new_agent: the harness Start a new agent starts
 STARTED = time.time()
 HOST = socket.gethostname()
 PROC = Path("/proc")
@@ -97,14 +103,17 @@ class SendError(ValueError):
     """A request the server refuses (400)."""
 
 
-def configure(data_dir: Path, pages_dir: Path, commands: dict[str, list[str]] | None = None) -> None:
-    global DATA, AGENTS, SENDS, PAGES_DIR, COMMANDS, STARTED, _generation
+def configure(data_dir: Path, pages_dir: Path, commands: dict[str, list[str]] | None = None,
+              amp: dict[str, list[str]] | None = None, new_agent: str = "amp") -> None:
+    global DATA, AGENTS, SENDS, PAGES_DIR, COMMANDS, AMP_COMMANDS, NEW_AGENT, STARTED, _generation
     _generation += 1
     DATA = Path(data_dir)
     AGENTS = DATA / "agents"
     SENDS = DATA / "sends"
     PAGES_DIR = Path(pages_dir)
     COMMANDS = {**default_paseo(), **(commands or {})}
+    AMP_COMMANDS = {**default_amp(), **(amp or {})}
+    NEW_AGENT = new_agent
     STARTED = time.time()
     close_all()
 
@@ -920,19 +929,78 @@ def _resume(rec: dict, md: str | None, session: str, files: list[Path]) -> dict:
 
 
 def _route_new(rec: dict, item: dict, md: str) -> dict:
-    """A new Paseo agent in the page's folder, started on the export; its session is added to the page."""
+    """A new agent of [harness] new_agent in the page's folder, started on the export; its session is added to the
+    page: an Amp thread's id before the send counts as started, a Paseo agent's pi session once Paseo stores it."""
     page = _page_path(item)
     if page is None:
         raise SendError("the page has no file on this server")
-    rec.update(route="new", harness="paseo", host=HOST, where="new agent")
+    rec.update(route="new", harness=NEW_AGENT, host=HOST, where="new agent")
 
-    def work(r: dict) -> None:
-        prompt = (f"The reader commented on the tidemark page {page}. Read their comment export in {r['markdown']} "
-                  "and address every comment and answer as the tidemark skill describes.")
-        agent = _agent_id(_run("new", cwd=str(page.parent), page=r["page"], prompt=prompt))
+    def prompt(r: dict) -> str:
+        return (f"The reader commented on the tidemark page {page}. Read their comment export in {r['markdown']} "
+                "and address every comment and answer as the tidemark skill describes.")
+
+    def amp(r: dict) -> None:
+        thread = _start_amp(cwd=str(page.parent), page=r["page"], prompt=prompt(r))
+        r.update(session=thread, where=thread)
+        _add_page_session(r["id"], thread, page)
+
+    def paseo(r: dict) -> None:
+        agent = _agent_id(_run("new", cwd=str(page.parent), page=r["page"], prompt=prompt(r)))
         r.update(agent=agent, where=agent)
         threading.Thread(target=_record_session, args=(r["id"], agent, page), daemon=True).start()
-    return _server_claim(rec, md, work)
+    return _server_claim(rec, md, amp if NEW_AGENT == "amp" else paseo)
+
+
+AMP_LINES = 40  # the last lines of an `amp` that named no thread, for its error
+
+
+def _start_amp(cwd: str, page: str, prompt: str) -> str:
+    """Run [harness.amp] new in cwd and give back the new thread's id once its stream JSON names it (SendError when
+    it ends or COMMAND_S passes first; then it is stopped). The command runs on to the end of the turn, its output
+    read and dropped in the background: a local thread lives in that process, a runner's thread would go on anyway."""
+    argv = _fill(AMP_COMMANDS["new"], cwd=cwd, page=page, prompt=prompt)
+    env = {k: v for k, v in os.environ.items() if k not in DROP_ENV}
+    try:
+        p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, errors="replace")
+    except FileNotFoundError:
+        raise SendError(f"{argv[0]} not found") from None
+    named: queue.Queue[str | None] = queue.Queue()
+    tail: list[str] = []
+
+    def read() -> None:
+        thread = None
+        for line in p.stdout or ():
+            if thread is None:
+                thread = _amp_thread(line)
+                if thread is not None:
+                    named.put(thread)
+                else:
+                    tail[:] = [*tail[-(AMP_LINES - 1):], line]
+        p.wait()
+        if thread is None:
+            named.put(None)
+    threading.Thread(target=read, daemon=True, name=f"amp-{page}").start()
+    try:
+        thread = named.get(timeout=COMMAND_S)
+    except queue.Empty:
+        p.terminate()
+        raise SendError(f"{argv[0]} named no thread within {COMMAND_S} s") from None
+    if thread is None:
+        out = "".join(tail).strip()[-1500:] or "no output"
+        raise SendError(f"{argv[0]} named no thread (exit {p.returncode}): {out}")
+    return thread
+
+
+def _amp_thread(line: str) -> str | None:
+    """The thread id a stream JSON line of `amp --execute` names (its session_id), else None."""
+    try:
+        data = json.loads(line)
+    except ValueError:
+        return None
+    thread = data.get("session_id") if isinstance(data, dict) else None
+    return thread if isinstance(thread, str) and AMP_RE.match(thread) else None
 
 
 def _page_path(item: dict) -> Path | None:
@@ -954,8 +1022,12 @@ def _record_session(send_id: str, agent: str, page: Path) -> None:
                 session = sid.lower()
         if session is None:
             time.sleep(0.5)
-    if session is None:
-        return
+    if session is not None:
+        _add_page_session(send_id, session, page)
+
+
+def _add_page_session(send_id: str, session: str, page: Path) -> None:
+    """Add a new agent's session to the page and to its send, keeping the file's date."""
     try:
         text = page.read_text(encoding="utf-8")
         revised = add_session(text, session)
@@ -997,15 +1069,19 @@ def _agent_id(out: str) -> str:
 
 
 def can_start_new() -> bool:
-    """Whether a send can start a new agent: the `new` command's program is on PATH (what a served page's Start a
-    new agent button needs)."""
-    argv = COMMANDS.get("new") or []
+    """Whether a send can start a new agent: the program of [harness] new_agent's `new` command is on PATH (what a
+    served page's Start a new agent button needs)."""
+    argv = (AMP_COMMANDS if NEW_AGENT == "amp" else COMMANDS).get("new") or []
     return bool(argv) and shutil.which(argv[0]) is not None
 
 
 def command(name: str, **values: str) -> list[str]:
     """The argv of a [harness.paseo] command, each placeholder filled inside its own argument."""
-    return [PLACEHOLDER_RE.sub(lambda m: values[m.group(1)], arg) for arg in COMMANDS[name]]
+    return _fill(COMMANDS[name], **values)
+
+
+def _fill(template: list[str], **values: str) -> list[str]:
+    return [PLACEHOLDER_RE.sub(lambda m: values[m.group(1)], arg) for arg in template]
 
 
 def _run(name: str, timeout: float | None = None, **values: str) -> str:

@@ -112,6 +112,23 @@ class ConfigDefaults(TempHome):
             with self.assertRaises(config.ConfigError, msg=text):
                 config.load()
 
+    def test_a_new_agent_starts_in_amp_unless_the_config_names_paseo(self):
+        cfg = config.load(self.tmp / "none.toml")
+        self.assertEqual(cfg.new_agent, "amp")
+        self.assertEqual(cfg.amp["new"][:4], ["amp", "--execute", "{prompt}", "--stream-json"])
+        self.cfg_file.write_text('[harness]\nnew_agent = "paseo"\n[harness.amp]\n'
+                                 'new = "amp -x {prompt} --stream-json --executor runner:home --runner-dir /home/x"\n')
+        cfg = config.load()
+        self.assertEqual(cfg.new_agent, "paseo")
+        self.assertEqual(cfg.amp["new"], ["amp", "-x", "{prompt}", "--stream-json", "--executor", "runner:home",
+                                          "--runner-dir", "/home/x"])
+        self.assertIn("new_agent = 'paseo'", config.describe(cfg))
+        for text in ('[harness]\nnew_agent = "codex"', '[harness]\nnew_agent = 1', '[harness.amp]\nsend = "x"',
+                     '[harness.amp]\nnew = "amp -x {agent}"', '[harness]\namp = "x"'):
+            self.cfg_file.write_text(text)
+            with self.assertRaises(config.ConfigError, msg=text):
+                config.load()
+
     def test_unknown_theme(self):
         self.cfg_file.write_text('theme = "nope"')
         with self.assertRaises(config.ConfigError):

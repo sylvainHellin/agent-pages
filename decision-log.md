@@ -1,5 +1,14 @@
 # Decision log
 
+## 2026-11-30 - Start a new agent starts an Amp thread by default, on the home server's Amp runner in Sylvain's config
+Why: Sylvain is moving his agents from pi and Paseo to Amp, and a send with no open session still started a Paseo agent.
+Rule: `[harness] new_agent` picks the harness of Start a new agent, `amp` by default; `paseo` keeps the former route.
+Rule: `[harness.amp] new` runs `amp --execute <prompt> --stream-json` in the page's folder; the server records the thread id named by the first stream line on the page and counts the send started, then lets the command run to the end of the turn.
+Rule: Sylvain's config adds `--executor runner:home-server --runner-dir /home/sylvain`: the runner serves only its listed folders, so the thread starts in the home folder and finds the page by the absolute path in its prompt, and stopping the client (a server restart) detaches the thread instead of ending it.
+Rejected: polling Amp for the new thread (the stream JSON names it within seconds); stopping the client as soon as it names the thread (a thread run without a runner lives in that process).
+Source: Sylvain's session, 2026-11-30.
+Status: accepted
+
 ## 2026-11-30 - Tidemark stays Sylvain's own tool, made easy for others to self-host if they want, as one Python package an agent installs from INSTALL.md, with one command route to every agent harness
 Why: Sylvain wants others to be able to use it (colleagues at the LLM round table, Suhyung), but not to turn it into a product: his time goes to features he uses himself.
 Rule: work for others is limited to what makes a self-hosted install easy; no growth or marketing work.

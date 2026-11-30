@@ -31,6 +31,7 @@ S_NEW = "01a20000-0000-7000-8000-00000000a002"
 S_LESSON = "01a20000-0000-7000-8000-00000000a003"
 S_CREATED = "01a20000-0000-7000-8000-00000000a004"
 AMP = "T-01a20000-0000-7000-8000-00000000b001"
+AMP_NEW = "T-01a20000-0000-7000-8000-00000000b002"
 AGENT = "aaaaaaaa-0000-4000-8000-000000000001"
 IMPORTED = "bbbbbbbb-0000-4000-8000-000000000002"
 NEW_AGENT = "cccccccc-0000-4000-8000-000000000003"
@@ -81,6 +82,29 @@ elif cmd == "run":
     print(json.dumps({{"agentId": "{new_agent}", "status": "running"}}))
 elif cmd == "send":
     pass
+"""
+
+
+# Logs its argv, folder and thread variable as one JSON line, answers like `amp --execute ... --stream-json`: the
+# init line names the new thread at once, the result line comes when the turn ends (here: once amp-finish exists).
+FAKE_AMP = """#!{python}
+import json, os, signal, sys, time
+from pathlib import Path
+state = Path(os.environ["FAKE_PASEO_STATE"])
+with open(os.environ["FAKE_AMP_LOG"], "a") as f:
+    f.write(json.dumps({{"argv": sys.argv[1:], "cwd": os.getcwd(),
+                         "thread_env": os.environ.get("AMP_CURRENT_THREAD_ID")}}) + "\\n")
+if (state / "amp-fail").exists():
+    print("Error: Runner does not serve this directory", file=sys.stderr)
+    sys.exit(1)
+signal.signal(signal.SIGTERM, lambda *a: ((state / "amp-terminated").write_text(""), sys.exit(143)))
+if not (state / "amp-silent").exists():
+    print(json.dumps({{"type": "system", "subtype": "init", "cwd": os.getcwd(), "session_id": "{thread}"}}), flush=True)
+end = time.time() + 10
+while not (state / "amp-finish").exists() and time.time() < end:
+    time.sleep(0.02)
+print(json.dumps({{"type": "result", "subtype": "success", "result": "done", "session_id": "{thread}"}}), flush=True)
+(state / "amp-done").write_text("")
 """
 
 
@@ -168,8 +192,13 @@ class SendToAgent(unittest.TestCase):
         fake = bin_dir / "paseo"
         fake.write_text(FAKE_PASEO.format(python=sys.executable, imported=IMPORTED, new_agent=NEW_AGENT, created=S_CREATED))
         fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+        self.amp_log = home / "amp.log"
+        fake = bin_dir / "amp"
+        fake.write_text(FAKE_AMP.format(python=sys.executable, thread=AMP_NEW))
+        fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
         env = {"HOME": str(home), "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
                "FAKE_PASEO_LOG": str(self.log), "FAKE_PASEO_STATE": str(self.state), "PASEO_HOME": str(home / ".paseo"),
+               "FAKE_AMP_LOG": str(self.amp_log), "AMP_CURRENT_THREAD_ID": "T-dddddddd-0000-4000-8000-000000000009",
                "PASEO_AGENT_ID": "dddddddd-0000-4000-8000-000000000009", "PASEO_AGENT_CWD": "/elsewhere"}
         self._env = mock.patch.dict(os.environ, env)
         self._env.start()
@@ -204,6 +233,7 @@ class SendToAgent(unittest.TestCase):
         self.listeners: list[SSE] = []
 
     def tearDown(self):
+        (self.state / "amp-finish").write_text("")  # a fake amp still in its turn ends it
         for s in self.listeners:
             s.close()
         agents.close_all()
@@ -249,6 +279,11 @@ class SendToAgent(unittest.TestCase):
         if not self.log.exists():
             return []
         return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def amp_calls(self) -> list[dict]:
+        if not self.amp_log.exists():
+            return []
+        return [json.loads(line) for line in self.amp_log.read_text().splitlines()]
 
     def session_file(self, session: str, cwd: Path | None = None, age: float = 3600) -> Path:
         d = self.home / ".pi" / "agent" / "sessions" / "--work--"
@@ -700,12 +735,56 @@ class SendToAgent(unittest.TestCase):
         self.assertIn("AGENT_IMPORT_FAILED", rec["error"])
         self.assertNotEqual(self.item()["status"], "sent")
 
-    def test_none_then_a_new_agent(self):
+    def test_none_then_a_new_amp_thread(self):
         status, body = self.send()
         self.assertEqual((status, body["route"]), (200, "none"))
         status, body = self.send("send-0002", new=True)
-        self.assertEqual((status, body["route"]), (200, "new"))
+        self.assertEqual((status, body["route"], body["harness"]), (200, "new", "amp"))
+        rec = until(lambda: (r := self.record("send-0002"))["state"] == "started" and r, what="the new thread")
+        self.assertEqual((rec["session"], rec["where"]), (AMP_NEW, AMP_NEW))
+        self.assertEqual(page_sessions(self.page_file.read_text()), [S_OLD, S_NEW, AMP_NEW])
+        self.assertLess(self.page_file.stat().st_mtime, rec["started_at"])  # the server's own write keeps the date
+        [call] = self.amp_calls()
+        argv = call["argv"]
+        self.assertEqual([argv[0], *argv[2:]], ["--execute", "--stream-json", "--no-archive-after-execute",
+                                                "--label", "tidemark"])
+        self.assertIn(str(library.DATA / "sends" / "send-0002.md"), argv[1])
+        self.assertIn(str(self.page_file), argv[1])
+        self.assertEqual(call["cwd"], str(self.page_file.parent))
+        self.assertIsNone(call["thread_env"])  # the server's own thread, if any, is not the new one's
+        # the send started as soon as Amp named the thread, while its turn still runs
+        self.assertFalse((self.state / "amp-done").exists())
+        (self.state / "amp-finish").write_text("")
+        until(lambda: (self.state / "amp-done").exists(), what="the turn to end")
+        self.assertEqual(self.paseo_calls(), [])
+        self.index.scan()
+        self.assertEqual(self.item()["status"], "sent")
+
+    def test_a_new_amp_thread_that_does_not_start_fails_the_send(self):
+        (self.state / "amp-fail").write_text("")
+        self.send(new=True)
+        rec = until(lambda: (r := self.record())["state"] == "failed" and r, what="the failure")
+        self.assertIn("Runner does not serve this directory", rec["error"])
+        self.assertEqual(page_sessions(self.page_file.read_text()), [S_OLD, S_NEW])
+        self.assertNotEqual(self.item()["status"], "sent")
+
+    def test_a_new_amp_thread_that_names_no_thread_in_time_is_stopped(self):
+        (self.state / "amp-silent").write_text("")
+        with mock.patch.multiple(agents, COMMAND_S=0.5):
+            self.send(new=True)
+            rec = until(lambda: (r := self.record())["state"] == "failed" and r, what="the failure")
+        self.assertIn("named no thread", rec["error"])
+        until(lambda: (self.state / "amp-terminated").exists(), what="amp to be stopped")
+        self.assertEqual(page_sessions(self.page_file.read_text()), [S_OLD, S_NEW])
+
+    def test_a_new_paseo_agent_when_the_config_names_paseo(self):
+        self._new_agent = mock.patch.object(agents, "NEW_AGENT", "paseo")
+        self._new_agent.start()
+        self.addCleanup(self._new_agent.stop)
+        status, body = self.send("send-0002", new=True)
+        self.assertEqual((status, body["route"], body["harness"]), (200, "new", "paseo"))
         until(lambda: S_CREATED in page_sessions(self.page_file.read_text()), what="the new session on the page")
+        self.assertEqual(self.amp_calls(), [])
         run = next(c for c in self.paseo_calls() if c[0] == "run")
         self.assertEqual(run[:8], ["run", "--background", "--json", "--provider", "pi", "--cwd", str(self.page_file.parent),
                                    "--label"])
@@ -728,8 +807,8 @@ class SendToAgent(unittest.TestCase):
         body = self.send(rid=rid)[1]
         self.assertEqual(body["route"], "none")  # no recorded id is a clean UUID
         body = self.send("send-0003", rid=rid, new=True)[1]
-        until(lambda: any(c[0] == "run" for c in self.paseo_calls()), what="the run")
-        for argv in self.paseo_calls():
+        until(self.amp_calls, what="the new thread")
+        for argv in [*self.paseo_calls(), *(c["argv"] for c in self.amp_calls())]:
             for arg in argv:
                 self.assertNotIn("$(", arg)
                 self.assertNotIn("`", arg)
@@ -884,7 +963,7 @@ class SendToAgent(unittest.TestCase):
         lesson = self.send_boot(f"/lessons/{slug}/")
         self.assertEqual(lesson["page"], reports.review_id(library.tutor_key(slug)))
         self.assertEqual(self.item(lesson["page"])["url"], f"/lessons/{slug}/")
-        # no paseo on PATH: no new agent
+        # no amp on PATH: no new agent
         with mock.patch.dict(os.environ, {"PATH": "/nonexistent"}):
             self.assertEqual(self.send_boot("/documents/area/page.html")["new"], False)
         # a shared data-doc-id: nothing to send to (POST /api/send answers 409)

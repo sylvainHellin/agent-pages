@@ -68,3 +68,15 @@
 # send = "paseo send --no-wait --prompt-file {prompt_file} {agent}"
 # new = "paseo run --background --json --provider pi --cwd {cwd} --label tidemark.page={page} {prompt}"
 # inspect = "paseo inspect --json {agent}"
+
+# Start a new agent (offered when no agent holds a page's sessions) starts one in the harness named here: "amp"
+# (the default) or "paseo" (harness.paseo.new above).
+# [harness]
+# new_agent = "amp"
+
+# Amp's new: start a thread on the export ({cwd} = the page's folder, also the command's working folder, {page},
+# {prompt}). It must print stream JSON: the server records the thread id from its first line on the page, and the
+# command runs on until the turn ends. Run that way, the thread lives in the command's process; with an Amp runner
+# (`--executor runner:<id> --runner-dir <a folder the runner serves>`) it runs in the runner and outlives a server restart.
+# [harness.amp]
+# new = "amp --execute {prompt} --stream-json --no-archive-after-execute --label tidemark"

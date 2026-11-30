@@ -42,6 +42,16 @@ PASEO_PLACEHOLDERS = {
     "new": {"cwd", "page", "prompt"},
     "inspect": {"agent"},
 }
+# Start a new agent runs one harness's `new` command, [harness] new_agent: "amp" (the default) or "paseo".
+# Amp's runs with the page's folder as working directory and must print stream JSON (--stream-json): the server reads
+# the new thread's id from its first lines, records it on the page and lets the command run to the end of the turn.
+# Placeholders: {cwd} (the page's folder), {page} (the review id), {prompt} (one line naming the page and the export).
+# An Amp runner (--executor runner:<id> --runner-dir <folder>) keeps the thread going if the server stops the client.
+AMP_COMMANDS = {
+    "new": "amp --execute {prompt} --stream-json --no-archive-after-execute --label tidemark",
+}
+AMP_PLACEHOLDERS = {"new": {"cwd", "page", "prompt"}}
+NEW_AGENTS = ("amp", "paseo")
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
 
 
@@ -63,6 +73,10 @@ def command_template(text: str, allowed: set[str], where: str) -> list[str]:
 
 def default_paseo() -> dict[str, list[str]]:
     return {k: command_template(v, PASEO_PLACEHOLDERS[k], f"harness.paseo.{k}") for k, v in PASEO_COMMANDS.items()}
+
+
+def default_amp() -> dict[str, list[str]]:
+    return {k: command_template(v, AMP_PLACEHOLDERS[k], f"harness.amp.{k}") for k, v in AMP_COMMANDS.items()}
 
 
 class ConfigError(Exception):
@@ -99,6 +113,8 @@ class Config:
     remote_open: RemoteOpen = field(default_factory=RemoteOpen)
     pages_dir: Path = field(default_factory=lambda: Path.home() / "pages")  # Paseo workspace of resumed sessions
     paseo: dict[str, list[str]] = field(default_factory=default_paseo)  # Send to agent's Paseo command lines
+    amp: dict[str, list[str]] = field(default_factory=default_amp)  # Send to agent's Amp command lines
+    new_agent: str = "amp"  # the harness Start a new agent starts
 
     def theme_css(self, name: str | None = None) -> Path:
         """The stylesheet of a theme: a name from template/themes/ or a path to a .css file."""
@@ -213,18 +229,23 @@ def load(path: Path | None = None) -> Config:
 
     cfg.pages_dir = _path(data, "pages_dir") or Path.home() / "pages"
     harness = data.get("harness", {})
-    if not isinstance(harness, dict) or set(harness) - {"paseo"}:
-        raise ConfigError(f"{path}: harness must be a table with only [harness.paseo]")
-    paseo = harness.get("paseo", {})
-    if not isinstance(paseo, dict):
-        raise ConfigError(f"{path}: harness.paseo must be a table")
-    unknown = set(paseo) - set(PASEO_COMMANDS)
-    if unknown:
-        raise ConfigError(f"{path}: unknown keys in harness.paseo: {', '.join(sorted(unknown))}")
-    for k, v in paseo.items():
-        if not isinstance(v, str):
-            raise ConfigError(f"{path}: harness.paseo.{k} must be a command line string")
-        cfg.paseo[k] = command_template(v, PASEO_PLACEHOLDERS[k], f"{path}: harness.paseo.{k}")
+    if not isinstance(harness, dict) or set(harness) - {"new_agent", "paseo", "amp"}:
+        raise ConfigError(f"{path}: harness must be a table with only new_agent, [harness.paseo] and [harness.amp]")
+    new_agent = harness.get("new_agent", cfg.new_agent)
+    if new_agent not in NEW_AGENTS:
+        raise ConfigError(f"{path}: harness.new_agent must be one of {', '.join(NEW_AGENTS)}")
+    cfg.new_agent = new_agent
+    for name, commands, placeholders in (("paseo", cfg.paseo, PASEO_PLACEHOLDERS), ("amp", cfg.amp, AMP_PLACEHOLDERS)):
+        table = harness.get(name, {})
+        if not isinstance(table, dict):
+            raise ConfigError(f"{path}: harness.{name} must be a table")
+        unknown = set(table) - set(placeholders)
+        if unknown:
+            raise ConfigError(f"{path}: unknown keys in harness.{name}: {', '.join(sorted(unknown))}")
+        for k, v in table.items():
+            if not isinstance(v, str):
+                raise ConfigError(f"{path}: harness.{name}.{k} must be a command line string")
+            commands[k] = command_template(v, placeholders[k], f"{path}: harness.{name}.{k}")
     return cfg
 
 
@@ -254,7 +275,11 @@ def describe(cfg: Config) -> str:
         f"log = {str(ro.log) if ro.log else ''!r}",
         "[remote_open.synced]",
         *(f"{str(a)!r} = {str(b)!r}" for a, b in ro.synced),
+        "[harness]",
+        f"new_agent = {cfg.new_agent!r}",
         "[harness.paseo]",
         *(f"{k} = {shlex.join(v)!r}" for k, v in cfg.paseo.items()),
+        "[harness.amp]",
+        *(f"{k} = {shlex.join(v)!r}" for k, v in cfg.amp.items()),
     ]
     return "\n".join(lines)
