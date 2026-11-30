@@ -467,7 +467,8 @@ table.tree thead tr > :first-child { background-image: none; }
 /* ============ Code ============ */
 .bn-code { position: relative; margin: 0 0 1.1rem; }
 pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--r-m);
-      padding: .9rem 1.1rem; overflow-x: auto; font-size: .84rem; line-height: 1.55; tab-size: 2; margin: 0 0 1.1rem; }
+      padding: .9rem 1.1rem; overflow-x: auto; font-size: .84rem; line-height: 1.55; tab-size: 2; margin: 0 0 1.1rem;
+      white-space: pre-wrap; overflow-wrap: anywhere; } /* a long line wraps: no scrolling sideways and back */
 .bn-code pre { margin: 0; }
 pre code { font-size: inherit; background: none; padding: 0; }
 pre[data-lang] { padding-top: 1.7rem; }
@@ -785,7 +786,7 @@ body.bn-picking .bn-main { cursor: crosshair; -webkit-user-select: none; user-se
   thead th { position: static; }
   thead { display: table-header-group; }
   tr, .callout, .kpi, figure, .question, .card, pre { break-inside: avoid; }
-  pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
+  pre { overflow: visible; }
   .question textarea { resize: none; }
   .question textarea.q-note:placeholder-shown { display: none; }
   h2, h3, h4 { break-after: avoid; }

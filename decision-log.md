@@ -1,7 +1,9 @@
 # Decision log
 
-## 2026-11-30 - agent-pages goes to people who host it themselves, first a few Sylvain knows, as one Python package an agent installs from INSTALL.md, with one command route to every agent harness
-Why: Sylvain wants to share the tool beyond his own setup; the first users are people he knows (Suhyung, LOC colleagues) who accept a rough install.
+## 2026-11-30 - agent-pages stays Sylvain's own tool, made easy for others to self-host if they want, as one Python package an agent installs from INSTALL.md, with one command route to every agent harness
+Why: Sylvain wants others to be able to use it (colleagues at the LLM round table, Suhyung), but not to turn it into a product: his time goes to features he uses himself.
+Rule: work for others is limited to what makes a self-hosted install easy; no branding, naming round or growth work.
+Rule: the name stays agent-pages; Tidemark is the preferred name should it ever be renamed, collisions with other products accepted.
 Rule: a release is one Python package with the library app built in by CI, installed with `uv tool install`; the server needs neither Node nor a container.
 Rule: the install is an instruction file for agents (INSTALL.md); the README's install line is a sentence to paste into an agent, and the same file updates an install.
 Rule: Send to agent reaches every harness through one configured command per harness (resume the session headless with the export as prompt), run by an `agent-pages relay` on the machine where the session lives.
@@ -10,7 +12,7 @@ Rule: every user runs their own server (a VPS, a home server, a laptop); there i
 Rule: agents keep writing pages as HTML; `agent-pages outline` and `agent-pages check`, images kept as files next to the page and a short reference card for agents make that cheaper and safer.
 Rule: no native app until a feature needs native code (share sheet, notifications); the home-screen app stays.
 Rejected: a container image as the main install (the only dependency is PyYAML, pinned in uv.lock); one adapter per harness, such as a Claude Code channel or a Codex app-server client (each needs its own setup); any hosted service run by Sylvain; a structured page source compiled to HTML or an MCP server for pages (one more format, or context in every session); retesting Plannotator first (the library, figures and offline phone reading are reason enough to keep building).
-Source: comment exports of .sync/2026-11-30_agent-pages-product.html, rounds 1 to 3, 2026-11-30.
+Source: comment exports of .sync/2026-11-30_agent-pages-product.html, rounds 1 to 4, 2026-11-30.
 Status: accepted
 
 ## 2026-11-28 - Send to agent reaches Amp threads through an Amp plugin, and an Amp send counts as started once Amp accepts it

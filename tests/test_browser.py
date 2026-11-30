@@ -190,6 +190,21 @@ class NarrowColumn(Browser):
         self.assertEqual(got, ["Figure1.", "Figure2.", "Question1", "Figure3.", "Figure4.", "Figure5.", "Question2"])
 
 
+class CodeBlocks(Browser):
+    def test_a_long_line_wraps_inside_the_block(self):
+        """A code block wraps a long line instead of scrolling sideways, so the next line is in view; indentation stays."""
+        long = "agent-pages new ~/code/project/.sync/2026-11-30_a-page.html --title " + "a-long-argument " * 30
+        p = self.write(sections(f"<pre data-lang='bash'><code>{long}\n    indented next line</code></pre>"), "code-wrap")
+        for width in (390, 1200):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 800})
+                self.open(p)
+                pre = self.page.evaluate("(() => { const e = document.querySelector('main pre');"
+                                         " return [e.scrollWidth, e.clientWidth, getComputedStyle(e).whiteSpace]; })()")
+                self.assertLessEqual(pre[0], pre[1], "nothing to scroll sideways")
+                self.assertEqual(pre[2], "pre-wrap", "line breaks and leading spaces are kept")
+
+
 class FigureLightbox(Browser):
     def test_pinch_zooms_the_figure_not_the_page(self):
         """A trackpad pinch (a wheel with ctrlKey) in the lightbox zooms the figure around the pointer and leaves the
