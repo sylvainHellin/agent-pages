@@ -118,7 +118,7 @@ Choice questions also get an optional note field.
    When the clipboard is blocked, Cmd+Shift+X and the menu item download the file instead, and the panel offers Download .md.
    On a page `agent-pages serve` serves, Send to agent, above Export in the More menu and next to it in the panel, hands the same export straight to the agent session that wrote the page (see Send to agent below), so nothing needs pasting.
 4. The agent revises the same file in place, removes the question cards that are answered, and hands the path back.
-   When the export names sessions other than its own, the agent reads what they discussed before it answers (a pi session's file, or `amp threads markdown <id>` for an Amp thread, as the skill describes), and adds its own id with `agent-pages session <path> --add`.
+   When the export names sessions other than its own, the agent reads what they discussed before it answers (through a recall search when the setup has one; the skill names the fallbacks), and adds its own id with `agent-pages session <path> --add`.
 5. On the next load the page sees that its content changed and clears what the last export carried, so no manual cleanup is needed (see Review rounds below).
    Clear all in the More menu or in the panel still wipes everything at any time, after a confirmation dialog.
 6. The revised page marks what changed since the version the reader exported, and folds the sections already read that did not change (see Changes since the last read below).

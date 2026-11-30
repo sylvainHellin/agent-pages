@@ -65,8 +65,8 @@ Read `figures.md` next to this file before adding one: existing visuals first, t
    The export's line "Written in agent sessions: ..." names the sessions that wrote the page.
    On a page `agent-pages serve` serves, the reader can instead press Send to agent, which delivers the same export to the session that wrote the page as a follow-up message; a pasted export is handled the same way.
 2. When those sessions are not the current one, read what they discussed first, then address every comment and answer; an ambiguous one gets a question back, not a guess.
-   A UUID is a pi session, stored in `~/.pi/agent/sessions/*/*_<id>.jsonl`; an id `T-` and a UUID is an Amp thread, which `amp threads markdown <id>` prints whatever the harness.
-   Both can run to hundreds of kilobytes: read the user messages (`## User` sections in Amp's Markdown) and the last summary, or hand the reading to a subagent when the harness has one.
+   When the setup has a search over past sessions (a recall agent), hand it the ids, the page path and the comments, and work from its brief.
+   Without one, a UUID is a pi session in `~/.pi/agent/sessions/*/*_<id>.jsonl` and an id `T-` and a UUID is an Amp thread, which `amp threads markdown <id>` prints; both run to hundreds of kilobytes, so read the user messages first, in a subagent when the harness has one.
 3. Revise the same file in place: rewrite what the comments point at, remove the answered cards, add cards for what is still open, run `agent-pages session <path> --add` so the page lists this session too, and hand the path back.
 4. Leave the stored comments alone: on its next load the revised page clears what the export carried and marks the blocks that changed.
 5. A decision settled in the export also goes wherever the project records its decisions.
