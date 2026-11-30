@@ -299,7 +299,7 @@ function ShortcutHelp() {
       <CollapsibleContent>
         <ol className="mt-2 ml-5 list-decimal space-y-1.5 leading-relaxed">
           <li>
-            In Safari: Share → <b className="font-medium text-foreground">Add to Home Screen</b>. Agent Pages then opens like an app.
+            In Safari: Share → <b className="font-medium text-foreground">Add to Home Screen</b>. Tidemark then opens like an app.
           </li>
           <li>
             Shortcuts app → new shortcut → ⓘ → turn on <b className="font-medium text-foreground">Show in Share Sheet</b>, input: URLs and Safari web pages.

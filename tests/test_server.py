@@ -1,4 +1,4 @@
-"""Routes of `agent-pages serve` against temporary roots, lessons folder and home.
+"""Routes of `tidemark serve` against temporary roots, lessons folder and home.
 
     uv run python -m unittest discover -s tests
 """
@@ -22,13 +22,13 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-from agent_pages import cli, config, lessons
-from agent_pages.server import app, jobs, library, reports
+from tidemark import cli, config, lessons
+from tidemark.server import app, jobs, library, reports
 
 SLUG = "2026-01-02_test-lesson"
 PAGE = """<!doctype html><html><head><title>Budget review</title>
-<link rel="stylesheet" href="file:///Users/someone/code/agent-pages/template/report.css">
-<script src="file:///home/someone/code/agent-pages/template/report.js"></script>
+<link rel="stylesheet" href="file:///Users/someone/code/tidemark/template/report.css">
+<script src="file:///home/someone/code/tidemark/template/report.js"></script>
 <link rel="icon" href="file:///Users/someone/old-template/favicon.png">
 </head><body>
 <img src="figures/chart.png">
@@ -39,7 +39,7 @@ PAGE = """<!doctype html><html><head><title>Budget review</title>
 """
 
 
-MARKER = '<meta name="agent-pages-kind" content="lesson">'
+MARKER = '<meta name="tidemark-kind" content="lesson">'
 LESSON_PAGE = f"""<!DOCTYPE html>
 <html lang="en" data-doc-id="2026-03-04_how-it-works">
 <head>
@@ -61,7 +61,7 @@ REVIEW_PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>Reviewed</title>
-<script src="file:///home/someone/code/agent-pages/template/report.js"></script>
+<script src="file:///home/someone/code/tidemark/template/report.js"></script>
 </head><body><main><p>Text.</p></main></body></html>
 """
 
@@ -70,9 +70,13 @@ class PageKind(unittest.TestCase):
     def test_marker_read(self):
         self.assertEqual(reports.page_kind(LESSON_PAGE), "lesson")
         self.assertEqual(reports.page_kind(PLAIN_PAGE), "report")
-        self.assertEqual(reports.page_kind("<head><meta content='lesson' name='agent-pages-kind'></head>"), "lesson")
-        self.assertEqual(reports.page_kind('<head><meta name="agent-pages-kind" content="report"></head>'), "report")
+        self.assertEqual(reports.page_kind("<head><meta content='lesson' name='tidemark-kind'></head>"), "lesson")
+        self.assertEqual(reports.page_kind('<head><meta name="tidemark-kind" content="report"></head>'), "report")
         self.assertEqual(reports.page_kind("<head>" + " " * 30_000 + MARKER), "report")  # past the first 20 kB
+        former = PLAIN_PAGE.replace('<meta charset="utf-8">\n', '<meta charset="utf-8">\n<meta name="agent-pages-kind" content="lesson">\n')
+        self.assertEqual(reports.page_kind(former), "lesson")  # the name before the rename to Tidemark
+        self.assertEqual(reports.set_kind(former, "report"), PLAIN_PAGE)
+        self.assertEqual(reports.set_kind(former, "lesson"), reports.set_kind(PLAIN_PAGE, "lesson"))
 
     def test_set_kind(self):
         marked = reports.set_kind(PLAIN_PAGE, "lesson")
@@ -116,7 +120,7 @@ class ServerRoutes(unittest.TestCase):
         (docs / "old-template" / "report.html").write_text("<title>Old skeleton</title>")
         # the repo itself, under the fake home as on the real machines
         (home / "code").mkdir()
-        (home / "code" / "agent-pages").symlink_to(app.REPO)
+        (home / "code" / "tidemark").symlink_to(app.REPO)
         code = home / "code-sync"
         (code / "org" / "repo" / "sync").mkdir(parents=True)
         (code / "org" / "repo" / "sync" / "plan.html").write_text("<title>Plan</title>")
@@ -524,7 +528,7 @@ class ServerRoutes(unittest.TestCase):
             "Reports": "status: active\npages: ~/docs/area/reports",
             "Old": "status: done\npages: ~/docs",
         })
-        # `agent-pages lesson new` guesses the project from the cwd by the same folders
+        # `tidemark lesson new` guesses the project from the cwd by the same folders
         cfg = dataclasses.replace(self.cfg, vault=vault)
         self.assertEqual(lessons.guess_project(cfg, self.home / "docs" / "area" / "reports"), "Reports")
         self.assertEqual(lessons.guess_project(cfg, self.home / "code-sync" / "org" / "repo" / "sync"), "Proj")
@@ -584,7 +588,7 @@ class ServerRoutes(unittest.TestCase):
         lesson_raw = json.dumps({"title": "A lesson", "status": "learning", "tags": ["sql"], "projects": []})
         (self.cfg.lessons_dir / SLUG / "lesson.json").write_text(lesson_raw)
         items = self.items()
-        # a page now at a URL pages.json lists does not inherit that entry: only agent-pages migrate-items reads it
+        # a page now at a URL pages.json lists does not inherit that entry: only tidemark migrate-items reads it
         self.assertEqual((items[INPLACE_URL]["status"], items[INPLACE_URL]["title"], items[INPLACE_URL]["tags"]),
                          ("open", "How it works", ["lesson"]))
         self.assertEqual((items["/documents/area/plain.html"]["status"], items["/documents/area/plain.html"]["tags"]),
@@ -599,7 +603,7 @@ class ServerRoutes(unittest.TestCase):
         self.assertEqual((self.cfg.lessons_dir / SLUG / "lesson.json").read_text(), lesson_raw)
 
     def migrate(self) -> str:
-        """agent-pages migrate-items with the test's config; its stdout."""
+        """tidemark migrate-items with the test's config; its stdout."""
         out = io.StringIO()
         with mock.patch.object(config, "load", return_value=self.cfg), contextlib.redirect_stdout(out):
             cli.main(["migrate-items"])

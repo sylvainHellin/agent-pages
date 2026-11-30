@@ -1,4 +1,4 @@
-"""`agent-pages open` and `drain` prefer the server's copy of a page, so comments sync between devices.
+"""`tidemark open` and `drain` prefer the server's copy of a page, so comments sync between devices.
 
     uv run python -m unittest discover -s tests
 """
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from agent_pages import config, report
+from tidemark import config, report
 
 BASE = "https://server.example:15443"
 

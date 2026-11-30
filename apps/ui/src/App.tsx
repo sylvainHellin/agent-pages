@@ -75,14 +75,14 @@ export default function App() {
     if (route.name === 'lesson' || route.name === 'page') return // the reader sets the page title
     document.title =
       route.name === 'project'
-        ? `${route.id} · Agent Pages`
+        ? `${route.id} · Tidemark`
         : route.name === 'new'
-          ? 'New lesson · Agent Pages'
+          ? 'New lesson · Tidemark'
           : route.name === 'jobs'
-            ? 'Jobs · Agent Pages'
+            ? 'Jobs · Tidemark'
             : route.name === 'area'
-              ? `${route.area} · Agent Pages`
-              : 'Agent Pages'
+              ? `${route.area} · Tidemark`
+              : 'Tidemark'
     window.scrollTo(0, 0)
   }, [hash]) // eslint-disable-line react-hooks/exhaustive-deps
 

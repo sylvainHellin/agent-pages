@@ -103,7 +103,7 @@ export const isActive = (j: Job) => j.status === 'queued' || j.status === 'runni
 export const VAULT = 'obsidian://open?vault=notes'
 export const registryUrl = (id: string) => `${VAULT}&file=${encodeURIComponent(id)}`
 
-/** Same pattern as src/agent_pages/server/jobs.py URL_RE + _trim_url: what the server will collect from a text. */
+/** Same pattern as src/tidemark/server/jobs.py URL_RE + _trim_url: what the server will collect from a text. */
 export function findLinks(text: string): string[] {
   const out: string[] = []
   for (const m of text.matchAll(/https?:\/\/[^\s<>"']+/g)) {

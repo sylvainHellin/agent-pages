@@ -3,7 +3,7 @@
    review layer (after review-sync.js, before report.js): page is the page's id (/api/items, POST /api/send), new
    whether the server can start a new agent. A page opened as a file never loads it, so it has no Send button.
      AgentSend.controller(hooks)  report.js, once the review layer is built; null when the page has nothing to send
-                                  to (no AgentSend.page(), or no agent-pages-session meta and no new agent).
+                                  to (no AgentSend.page(), or no tidemark-session meta and no new agent).
                                   hooks = {markdown(), exportable(), copy(text, done(ok)), sent(), change?(state)}:
                                   the export, whether there is one, the clipboard copy and the mark Export uses.
        .view({btn, line, again})  one place showing the send: the button, its status line and the second button
@@ -30,7 +30,7 @@
 
   function page(o) { boot = o && typeof o.page === 'string' && o.page ? { api: o.api || '/api/', page: o.page, new: !!o.new } : null; }
   function sessions() {
-    var m = document.querySelector('meta[name="agent-pages-session"]');
+    var m = document.querySelector('meta[name="tidemark-session"], meta[name="agent-pages-session"]');
     return m ? String(m.getAttribute('content') || '').trim().split(/\s+/).filter(Boolean) : [];
   }
   function available() { return !!boot && (sessions().length > 0 || boot.new); }

@@ -7,7 +7,7 @@ description: "Teach the user a concept, a method, a paper or an unfamiliar codeb
 The goal is the user's understanding, not an answer: after the lesson they explain the topic without the page.
 A one-line factual question stays a chat answer; anything that needs a mental model gets a lesson.
 Never do the work the lesson is about (solving their exercise, writing their code) unless they ask for it after the lesson.
-A lesson is a page of the `agent-pages` skill: read its `SKILL.md` and `figures.md` (`skills/agent-pages/` in the same agent-pages repo as this file) for the components, figures and the round trip; this file adds the teaching.
+A lesson is a page of the `tidemark` skill: read its `SKILL.md` and `figures.md` (`skills/tidemark/` in the same tidemark repo as this file) for the components, figures and the round trip; this file adds the teaching.
 
 ## 1. Ask first
 
@@ -24,10 +24,10 @@ A lesson is a page of the `agent-pages` skill: read its `SKILL.md` and `figures.
 
 ## 3. Write the lesson page
 
-- `agent-pages lesson new <slug> --title "..." --topic "<subject area>" --summary "<one line>"` creates `<lessons_dir>/YYYY-MM-DD_<slug>/` with `index.html`, `lesson.json` and `figures/`, and prints the folder and the link.
+- `tidemark lesson new <slug> --title "..." --topic "<subject area>" --summary "<one line>"` creates `<lessons_dir>/YYYY-MM-DD_<slug>/` with `index.html`, `lesson.json` and `figures/`, and prints the folder and the link.
   `--topic` is the subject area the library groups by (`LLM inference`, `Computer vision`), not a restated title; reuse an existing one, listed by `jq -r .topic <lessons_dir>/*/lesson.json | sort -u`.
   With a `vault` in the config, `--project <note name>` (repeatable) links the lesson to a project, guessed from the working directory when omitted; `--no-project` for a general topic.
-- The title names the subject in eight words at most (`How KV caching works`), as the `agent-pages` skill says for every page.
+- The title names the subject in eight words at most (`How KV caching works`), as the `tidemark` skill says for every page.
 - Write the lead paragraph yourself, and keep `title`, `topic` and `summary` in `lesson.json` in step with the page.
   Its `status` is `open` (what `lesson new` writes), `done` or `archived`, the statuses the library app shows; older lessons may still say `learning` or `understood`, which read as open and done.
 - The first page reads in ten minutes: at most five sections and three figures; depth comes in later rounds.
@@ -45,14 +45,14 @@ A lesson is a page of the `agent-pages` skill: read its `SKILL.md` and `figures.
   - for code, a runnable snippet per step with its expected output;
   - for a codebase, a map of the main parts and how data flows first, then the one real path;
   - close the last section with what the idea changes: what the user now sees or does differently in their own work.
-- One figure per step that agrees with the text: existing visuals first, then `agent-pages fig build figures/<name>.tex` (or `.py`) from the lesson folder, as the `agent-pages` skill's `figures.md` describes.
+- One figure per step that agrees with the text: existing visuals first, then `tidemark fig build figures/<name>.tex` (or `.py`) from the lesson folder, as the `tidemark` skill's `figures.md` describes.
 - Before the sources, a `Recall` section with three free-text question cards that ask the user to explain, predict or apply, never to repeat a definition; the page holds no answers.
 - End with a short `Go further` list of sources.
 - The curiosity, building-block and knowledge-gap rules come from TED-Ed, "How to explain something complicated" (2026).
 
 ## 4. Hand over and the round trip
 
-- Give the link `agent-pages lesson new` printed, which opens the lesson in the library app, or open the page with `agent-pages open`.
+- Give the link `tidemark lesson new` printed, which opens the lesson in the library app, or open the page with `tidemark open`.
   Export writes to the clipboard only over HTTPS or on localhost; elsewhere it downloads a file.
 - Tell the user how to use it:
   select an unclear passage and comment on it, answer the recall cards without scrolling back, press Export and paste the result into the chat; after a revision, reload the same link.

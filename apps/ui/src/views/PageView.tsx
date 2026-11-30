@@ -374,7 +374,7 @@ export function PageView({ url, backHash }: { url: string; backHash: string }) {
   }, [ready, doc, pageHooks])
 
   useEffect(() => {
-    document.title = `${shown} · Agent Pages`
+    document.title = `${shown} · Tidemark`
   }, [shown])
   useEffect(() => {
     setReady(false)

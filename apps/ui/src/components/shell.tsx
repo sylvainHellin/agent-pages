@@ -128,7 +128,7 @@ function Sidebar({ route }: { route: Route }) {
       <div className="flex h-12 shrink-0 items-center gap-2 pr-2 pl-4">
         <LogoMark className="size-[18px]" />
         <a href="#/" className="flex-1 text-[13.5px] font-semibold tracking-[-0.01em]">
-          Agent Pages
+          Tidemark
         </a>
         <ThemeButton size="icon-sm" iconClassName="size-3.5" />
         <IconTip label="Refresh the pages and jobs">

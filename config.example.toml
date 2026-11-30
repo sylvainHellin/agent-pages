@@ -1,14 +1,14 @@
-# agent-pages configuration: copy to ~/.config/agent-pages/config.toml (or point AGENT_PAGES_CONFIG at another file).
+# tidemark configuration: copy to ~/.config/tidemark/config.toml (or point TIDEMARK_CONFIG at another file).
 # Every key is optional; an empty file, or none at all, gives the defaults shown here.
 # Paths may start with ~.
 
-# Server address and the base of every link `agent-pages url` and `agent-pages lesson new` print.
+# Server address and the base of every link `tidemark url` and `tidemark lesson new` print.
 # base_url defaults to http://<host>:<port>; set it when a proxy publishes the server elsewhere.
 # host = "127.0.0.1"
 # port = 8320
 # base_url = "https://example-host.example.ts.net:15443"
 
-# Folder of the lessons (one subfolder per lesson). Default: ~/.local/share/agent-pages/lessons
+# Folder of the lessons (one subfolder per lesson). Default: ~/.local/share/tidemark/lessons
 # lessons_dir = "~/lessons"
 
 # Look of new pages: plain, tum, basenord (template/themes/), or a path to your own .css file
@@ -22,7 +22,7 @@
 # false: off by default everywhere (written into each new page); the reader can still switch them on.
 # vim_default = true
 
-# Figures for `agent-pages fig build`: "matplotlib" runs .py chart scripts with uv; "texfig" also renders
+# Figures for `tidemark fig build`: "matplotlib" runs .py chart scripts with uv; "texfig" also renders
 # .tex TikZ figures with a checkout of https://github.com/sylvainHellin/tex-fig (needs tectonic and
 # pdftoppm); "none" turns figures off.
 # figure_backend = "matplotlib"
@@ -41,18 +41,18 @@
 # pages_dir = "~/pages"
 
 # Folders the server publishes, as name = folder; a page's link is <base_url>/<name>/<path>.
-# Default: none, so `agent-pages url` has nothing to link.
+# Default: none, so `tidemark url` has nothing to link.
 # [roots]
 # documents = "~/Documents"
 
 # Opening pages from a machine without a browser (a server) in the browser of a Mac:
-# `agent-pages open` there writes a request into queue, a file sync (Syncthing) carries the folder to the Mac,
-# and a LaunchAgent on the Mac runs `agent-pages drain` when it changes. synced maps each folder the sync
-# shares to its path on the Mac. Unset: `agent-pages open` uses macOS open, or xdg-open on Linux.
+# `tidemark open` there writes a request into queue, a file sync (Syncthing) carries the folder to the Mac,
+# and a LaunchAgent on the Mac runs `tidemark drain` when it changes. synced maps each folder the sync
+# shares to its path on the Mac. Unset: `tidemark open` uses macOS open, or xdg-open on Linux.
 # [remote_open]
-# queue = "~/Documents/.agent-pages-open"
+# queue = "~/Documents/.tidemark-open"
 # mac_home = "/Users/me"
-# log = "~/Library/Logs/agent-pages-open.log"
+# log = "~/Library/Logs/tidemark-open.log"
 #
 # [remote_open.synced]
 # "~/Documents" = "/Users/me/Documents"
@@ -64,7 +64,7 @@
 # new: start an agent in the page's folder ({cwd}, {page}, {prompt} = one line naming the page and the export file)
 # inspect: read whether an agent is running ({agent})
 # [harness.paseo]
-# import = "paseo import --provider pi --cwd {pages_dir} --label agent-pages.page={page} --json {session_file}"
+# import = "paseo import --provider pi --cwd {pages_dir} --label tidemark.page={page} --json {session_file}"
 # send = "paseo send --no-wait --prompt-file {prompt_file} {agent}"
-# new = "paseo run --background --json --provider pi --cwd {cwd} --label agent-pages.page={page} {prompt}"
+# new = "paseo run --background --json --provider pi --cwd {cwd} --label tidemark.page={page} {prompt}"
 # inspect = "paseo inspect --json {agent}"

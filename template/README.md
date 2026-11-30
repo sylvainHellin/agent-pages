@@ -8,14 +8,14 @@ All styling lives in `report.css` (fonts embedded) and one theme stylesheet, and
 Report pages link these files by absolute `file://` path to this folder, so they open from disk on the machine that holds the repo with no build step and no network access; the server rewrites those links for the browsers it serves, and `bundle.py` makes a self-contained copy for anyone else.
 Lesson pages link them as `../_assets/`, a symlink in the lessons folder to this folder, which the server also serves at `/lessons/_assets/`.
 
-This README is the reference for the template itself; how an agent writes a good page (when to write one, structure, question cards, figures, the round trip) is the skill in `../skills/agent-pages/`.
+This README is the reference for the template itself; how an agent writes a good page (when to write one, structure, question cards, figures, the round trip) is the skill in `../skills/tidemark/`.
 
 `example.html` is a filled example (a project catch-up); `screenshot-light.png`, `screenshot-dark.png` and the two `-narrow` variants show it.
 `screenshot-comments.png` (1440 by 1100) shows the comment panel with general notes, two comments and one answered question, and `screenshot-clear-dialog.png` shows the Clear all confirmation.
 
 ## Files
 
-- `report.html`: the skeleton `agent-pages new` copies, about 50 lines; `lesson.html`: the skeleton `agent-pages lesson new` copies.
+- `report.html`: the skeleton `tidemark new` copies, about 50 lines; `lesson.html`: the skeleton `tidemark lesson new` copies.
   Both link the assets relatively, so they render in this folder as they are, and the commands point the links at the template and the configured theme.
 - `themes/`: `plain.css` (the look report.css defines, no overrides), `tum.css` (TUM corporate design), `basenord.css` (the Basenord brand, pinned).
 - `report.css`: tokens, components, print styles and the embedded woff2 fonts (about 250 KB, almost all fonts).
@@ -34,22 +34,22 @@ Verify a change to `report.js` in a Firefox-engine browser (Zen, Firefox) as wel
 ## Themes
 
 A theme is a stylesheet linked after `report.css` that overrides its tokens (colours, `--heading`, `--font`, `--font-display`, `--font-features`) and nothing else; `themes/tum.css` is the model for a new one.
-`agent-pages new` and `agent-pages lesson new` link the theme the config names (`theme`, `lesson_theme`): a name from `themes/` or a path to any `.css` file; `agent-pages new --theme <name>` overrides it for one page.
+`tidemark new` and `tidemark lesson new` link the theme the config names (`theme`, `lesson_theme`): a name from `themes/` or a path to any `.css` file; `tidemark new --theme <name>` overrides it for one page.
 To switch an existing page, change its theme `<link>` line.
 
 ## Make a page
 
 1. Create the page where the work lives, named `YYYY-MM-DD_<slug>.html`.
-   `agent-pages new <dest>/2026-10-16_catch-up-overview.html --title "Project catch-up"`
+   `tidemark new <dest>/2026-10-16_catch-up-overview.html --title "Project catch-up"`
    It copies the skeleton, links the template and the theme, and sets `<title>`, the h1 and `data-doc-id` (default: the file stem).
 2. Comments and answers are stored in the browser under `data-doc-id`, so they survive a rename or a move of the file; pass `--id` for a slug other than the file stem.
-   When the agent's session id is known (`--session`, else `$AGENT_PAGES_SESSION`, else pi's `$PI_SESSION_ID`, else Amp's `$AMP_CURRENT_THREAD_ID`), `new` also writes `<meta name="agent-pages-session" content="<id>">` after the charset line.
-   An agent in another session that revises the page appends its own id with `agent-pages session <path> --add`, so the line lists every session that wrote the page, oldest first, and the export names them.
+   When the agent's session id is known (`--session`, else `$TIDEMARK_SESSION`, else pi's `$PI_SESSION_ID`, else Amp's `$AMP_CURRENT_THREAD_ID`), `new` also writes `<meta name="tidemark-session" content="<id>">` after the charset line.
+   An agent in another session that revises the page appends its own id with `tidemark session <path> --add`, so the line lists every session that wrote the page, oldest first, and the export names them.
 3. Keep the title short, eight words at most naming the subject (`How BrowserOS neo works`), the same in `<title>` and the h1; the top bar, the tab and the library list show it.
 4. Replace everything inside `<main>` with the content.
    Leave the `<link>` and `<script>` lines in `<head>` as they are, and add no `<style>` or `<script>` of your own.
    Adding `defer` to the script tag brings back a flash of the system theme on load when the stored mode differs from it.
-5. Run `agent-pages open <path>` and hand over the path; `agent-pages url <path>` prints its server link.
+5. Run `tidemark open <path>` and hand over the path; `tidemark url <path>` prints its server link.
    From a server session with `[remote_open]` configured, the page opens on the Mac a few seconds later, once the file sync has delivered it.
 
 The page needs nothing else: no header, no outline markup, no wrapper divs, no ids.
@@ -57,7 +57,7 @@ Headings get ids from their text, tables get their frame, and code blocks get a 
 
 ## Content conventions
 
-- A page that teaches a concept, a method or how a system works carries `<meta name="agent-pages-kind" content="lesson">` right after `<meta charset="utf-8">`; the library app shows it with the tag `lesson`, wherever it lives under the server's folders, and opens it in the same page reader as any other page, with Earlier and Later lesson in its More menu.
+- A page that teaches a concept, a method or how a system works carries `<meta name="tidemark-kind" content="lesson">` right after `<meta charset="utf-8">`; the library app shows it with the tag `lesson`, wherever it lives under the server's folders, and opens it in the same page reader as any other page, with Earlier and Later lesson in its More menu.
   Without the line, or with another `content`, the page is a report; `lesson.html` carries it, `report.html` does not, and adding or removing the `lesson` tag in the app writes or removes the line.
 - Start with `p.eyebrow` (project and kind of report), the `h1` naming the subject, `p.lede` whose first sentence states the finding, and `p.meta` holding `<span>` items such as the date and the sources.
 - Use `h2` for sections and `h3` for subsections; the outline is built from them.
@@ -116,18 +116,18 @@ Choice questions also get an optional note field.
 3. The reader presses Cmd+Shift+X, or chooses Export Markdown in the top bar's More menu or in the panel, and pastes the result into the chat.
    Cmd+Shift+X works from anywhere on the page, a text box included, and behaves like the menu item.
    When the clipboard is blocked, Cmd+Shift+X and the menu item download the file instead, and the panel offers Download .md.
-   On a page `agent-pages serve` serves, Send to agent, above Export in the More menu and next to it in the panel, hands the same export straight to the agent session that wrote the page (see Send to agent below), so nothing needs pasting.
+   On a page `tidemark serve` serves, Send to agent, above Export in the More menu and next to it in the panel, hands the same export straight to the agent session that wrote the page (see Send to agent below), so nothing needs pasting.
 4. The agent revises the same file in place, removes the question cards that are answered, and hands the path back.
-   When the export names sessions other than its own, the agent reads what they discussed before it answers (through a recall search when the setup has one; the skill names the fallbacks), and adds its own id with `agent-pages session <path> --add`.
+   When the export names sessions other than its own, the agent reads what they discussed before it answers (through a recall search when the setup has one; the skill names the fallbacks), and adds its own id with `tidemark session <path> --add`.
 5. On the next load the page sees that its content changed and clears what the last export carried, so no manual cleanup is needed (see Review rounds below).
    Clear all in the More menu or in the panel still wipes everything at any time, after a confirmation dialog.
 6. The revised page marks what changed since the version the reader exported, and folds the sections already read that did not change (see Changes since the last read below).
 
 ### Send to agent
 
-Send to agent shows only on a page `agent-pages serve` serves, in a tab of its own and in the app's page reader.
+Send to agent shows only on a page `tidemark serve` serves, in a tab of its own and in the app's page reader.
 The server adds `agent-send.js` and the page's id to the page's head; a page opened as a file, or one whose `data-doc-id` another page also uses, has no Send button.
-It also needs a target: an agent session in the page's `agent-pages-session` line, or a server that can start a new agent (Paseo on its `PATH`).
+It also needs a target: an agent session in the page's `tidemark-session` line, or a server that can start a new agent (Paseo on its `PATH`).
 It is the first item of the top bar's More menu, and the panel has it next to Export Markdown.
 
 A click posts the export Export Markdown builds to `POST /api/send` with the page's id and a send id made in the browser, and answers at once; the server's routes are in the main README, "Send to agent".
@@ -184,12 +184,12 @@ A card with a note but no choice is marked "no choice yet".
 A question with nothing saved shows as a single muted line, "Question 1, open", and clicking a card or a line scrolls to the question card and flashes it.
 Answers saved for question cards that a revision has since removed are counted in one line at the end.
 
-The export follows the panel order: the page title and file path, the agent sessions that wrote the page (from its `agent-pages-session` line, when it has one), the general notes, the comments in document order, and one answer per question card (its `data-id`, the question, the choice or text and the note).
+The export follows the panel order: the page title and file path, the agent sessions that wrote the page (from its `tidemark-session` line, when it has one), the general notes, the comments in document order, and one answer per question card (its `data-id`, the question, the choice or text and the note).
 Each comment heading names its section when it has one; the body quotes the selected text or the first 120 characters of the element, and an element comment adds a CSS selector such as `main > table:nth-of-type(1) > tbody > tr:nth-of-type(3) > td:nth-of-type(1)`.
 The selector is written against the page source as the browser parses it (so a table row path includes `tbody`), with the wrappers and controls added by `report.js` left out; an element with an id is addressed by it, as in `h3#smaller-lessons`.
 
 Comments, answers and notes persist in the browser's localStorage under the page's `data-doc-id` (the file path when it is missing), until a revised page sweeps the exported ones or Clear all deletes them.
-When `agent-pages serve` serves the page, it adds `review-sync.js`, which mirrors that state to the server under the same key, so it follows the reader to other devices; a deletion stays deleted when two devices merge.
+When `tidemark serve` serves the page, it adds `review-sync.js`, which mirrors that state to the server under the same key, so it follows the reader to other devices; a deletion stays deleted when two devices merge.
 A `data-doc-id` used by two pages is not synced (the server logs both paths): give each page its own id.
 Clear all opens an in-page dialog, "Clear all comments?", that lists what it deletes: the number of comments, the number of saved answers (every question with a choice, a text or a note, including questions no longer on the page) and the general notes, each only when present.
 Cancel has the focus, and Esc or a click on the backdrop also cancels; the red Clear all button deletes.
@@ -219,7 +219,7 @@ The panel lists no shortcuts itself: its Shortcuts link, next to Vim keys, opens
 
 A small Vim mode works in the comment box, the general notes and the answer boxes of question cards (free text and the optional note).
 It is on by default with a mouse or trackpad and off by default on a touch screen (`pointer: coarse`).
-With `vim_default = false` in the config, `agent-pages new` and `agent-pages lesson new` write `data-vim-default="off"` on the `<html>` element, which turns the default off on every device.
+With `vim_default = false` in the config, `tidemark new` and `tidemark lesson new` write `data-vim-default="off"` on the `<html>` element, which turns the default off on every device.
 The Vim keys item of the More menu, ticked while on, and the Vim keys checkbox in the panel switch it; both show the same setting, which the browser remembers for every page and which wins over the default.
 A comment box opens in insert mode, Esc switches to normal mode, and a tag on the line below the text box shows the mode.
 A box that regains focus always starts in insert mode, so letters typed into a box left in normal mode never run as commands (IME input such as Hangul bypasses the key handler and would otherwise mix with them).

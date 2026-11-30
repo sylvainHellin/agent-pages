@@ -1,4 +1,4 @@
-"""Config defaults, `agent-pages new` with an empty config, and the template link migration.
+"""Config defaults, `tidemark new` with an empty config, and the template link migration.
 
     uv run python -m unittest discover -s tests
 """
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from agent_pages import REPO, TEMPLATE_DIR, cli, config
+from tidemark import REPO, TEMPLATE_DIR, cli, config
 
 _spec = importlib.util.spec_from_file_location("migrate", REPO / "scripts" / "migrate_template_links.py")
 migrate = importlib.util.module_from_spec(_spec)
@@ -27,7 +27,7 @@ class TempHome(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name).resolve()
         self.cfg_file = self.tmp / "config.toml"
-        env = {"AGENT_PAGES_CONFIG": str(self.cfg_file), "XDG_DATA_HOME": str(self.tmp / "data")}
+        env = {"TIDEMARK_CONFIG": str(self.cfg_file), "XDG_DATA_HOME": str(self.tmp / "data")}
         self._env = mock.patch.dict(os.environ, env)
         self._env.start()
 
@@ -52,7 +52,7 @@ class ConfigDefaults(TempHome):
         self.assertEqual(cfg.port, 8320)
         self.assertEqual(cfg.base_url, "http://127.0.0.1:8320")
         self.assertEqual(cfg.roots, {})
-        self.assertEqual(cfg.lessons_dir, self.tmp / "data" / "agent-pages" / "lessons")
+        self.assertEqual(cfg.lessons_dir, self.tmp / "data" / "tidemark" / "lessons")
         self.assertEqual(cfg.theme, "plain")
         self.assertEqual(cfg.lesson_theme, "plain")
         self.assertEqual(cfg.app_theme, "plain")
@@ -181,39 +181,39 @@ class NewPage(TempHome):
     def test_sessions(self):
         self.cfg_file.write_text("")
         dest = self.tmp / "s.html"
-        with mock.patch.dict(os.environ, {"AGENT_PAGES_SESSION": "", "PI_SESSION_ID": "pi-1"}):
+        with mock.patch.dict(os.environ, {"TIDEMARK_SESSION": "", "PI_SESSION_ID": "pi-1"}):
             self.run_cli("new", str(dest))
-            self.assertIn('<meta charset="utf-8">\n<meta name="agent-pages-session" content="pi-1">\n', dest.read_text())
+            self.assertIn('<meta charset="utf-8">\n<meta name="tidemark-session" content="pi-1">\n', dest.read_text())
             self.assertEqual(self.run_cli("session", str(dest), "--add").split(), ["pi-1"])
-        with mock.patch.dict(os.environ, {"AGENT_PAGES_SESSION": "other-2"}):
+        with mock.patch.dict(os.environ, {"TIDEMARK_SESSION": "other-2"}):
             self.assertEqual(self.run_cli("session", str(dest), "--add").split(), ["pi-1", "other-2"])
         self.assertEqual(self.run_cli("session", str(dest), "--add", "x-3").split(), ["pi-1", "other-2", "x-3"])
-        self.assertEqual(dest.read_text().count("agent-pages-session"), 1)
+        self.assertEqual(dest.read_text().count("tidemark-session"), 1)
         plain = self.tmp / "n.html"
-        with mock.patch.dict(os.environ, {"AGENT_PAGES_SESSION": "", "PI_SESSION_ID": "", "AMP_CURRENT_THREAD_ID": ""}):
+        with mock.patch.dict(os.environ, {"TIDEMARK_SESSION": "", "PI_SESSION_ID": "", "AMP_CURRENT_THREAD_ID": ""}):
             self.run_cli("new", str(plain), "--session", "flag-4")
             self.assertEqual(self.run_cli("session", str(plain)).split(), ["flag-4"])
             self.run_cli("new", str(self.tmp / "none.html"))
-            self.assertNotIn("agent-pages-session", (self.tmp / "none.html").read_text())
+            self.assertNotIn("tidemark-session", (self.tmp / "none.html").read_text())
         amp = self.tmp / "amp.html"
-        with mock.patch.dict(os.environ, {"AGENT_PAGES_SESSION": "", "PI_SESSION_ID": "", "AMP_CURRENT_THREAD_ID": "T-amp-5"}):
+        with mock.patch.dict(os.environ, {"TIDEMARK_SESSION": "", "PI_SESSION_ID": "", "AMP_CURRENT_THREAD_ID": "T-amp-5"}):
             self.run_cli("new", str(amp))  # an Amp thread
             self.assertEqual(self.run_cli("session", str(amp)).split(), ["T-amp-5"])
-        with mock.patch.dict(os.environ, {"AGENT_PAGES_SESSION": "", "PI_SESSION_ID": "pi-6", "AMP_CURRENT_THREAD_ID": "T-amp-5"}):
+        with mock.patch.dict(os.environ, {"TIDEMARK_SESSION": "", "PI_SESSION_ID": "pi-6", "AMP_CURRENT_THREAD_ID": "T-amp-5"}):
             self.assertEqual(self.run_cli("session", str(amp), "--add").split(), ["T-amp-5", "pi-6"])  # a pi run from Amp
 
     def test_readded_session_moves_to_the_end(self):
-        from agent_pages.page import add_session, page_sessions
+        from tidemark.page import add_session, page_sessions
         page = add_session(add_session(add_session('<head>\n<meta charset="utf-8">\n<title>t</title>', "a"), "b"), "c")
         self.assertEqual(page_sessions(page), ["a", "b", "c"])
         moved = add_session(page, "a")
         self.assertEqual(page_sessions(moved), ["b", "c", "a"])  # newest last: Send to agent tries it first
-        self.assertEqual(moved.count("agent-pages-session"), 1)
+        self.assertEqual(moved.count("tidemark-session"), 1)
         self.assertEqual(add_session(moved, "a"), moved)  # already the newest: unchanged
 
     def test_subagent_records_its_parent_session(self):
         """A pi-subagents child's bash has PI_SESSION_ID of the child; the page records the parent that dispatched it."""
-        from agent_pages.page import current_session
+        from tidemark.page import current_session
         sessions = self.tmp / "sessions"
         sessions.mkdir()
         parent = sessions / "p_01a20000-0000-7000-8000-000000000001.jsonl"
@@ -224,10 +224,10 @@ class NewPage(TempHome):
                                      "parentSession": str(parent)}) + "\n"
                          + json.dumps({"type": "message", "message": {"role": "system", "content": "",
                                        "sections": {"tail": "<sub_agent_context>You are a sub-agent</sub_agent_context>"}}}) + "\n")
-        env = {"AGENT_PAGES_SESSION": "", "PI_SESSION_ID": "01a20000-0000-7000-8000-000000000002", "PI_SESSION_FILE": str(child)}
+        env = {"TIDEMARK_SESSION": "", "PI_SESSION_ID": "01a20000-0000-7000-8000-000000000002", "PI_SESSION_FILE": str(child)}
         with mock.patch.dict(os.environ, env):
             self.assertEqual(current_session(), "01a20000-0000-7000-8000-000000000001")
-        with mock.patch.dict(os.environ, {**env, "AGENT_PAGES_SESSION": "explicit-1"}):
+        with mock.patch.dict(os.environ, {**env, "TIDEMARK_SESSION": "explicit-1"}):
             self.assertEqual(current_session(), "explicit-1")  # what the parent passed wins
         orphan = sessions / "o_01a20000-0000-7000-8000-000000000003.jsonl"
         orphan.write_text(child.read_text().replace(str(parent), str(sessions / "gone.jsonl")))
@@ -238,9 +238,29 @@ class NewPage(TempHome):
             self.assertEqual(current_session(), "01a20000-0000-7000-8000-000000000001")  # a top-level session
 
     def test_session_goes_after_the_kind_line(self):
-        from agent_pages.page import add_session
-        page = '<head>\n<meta charset="utf-8">\n<meta name="agent-pages-kind" content="lesson">\n<title>t</title>'
-        self.assertIn('content="lesson">\n<meta name="agent-pages-session" content="a">\n<title>', add_session(page, "a"))
+        from tidemark.page import add_session
+        page = '<head>\n<meta charset="utf-8">\n<meta name="tidemark-kind" content="lesson">\n<title>t</title>'
+        self.assertIn('content="lesson">\n<meta name="tidemark-session" content="a">\n<title>', add_session(page, "a"))
+
+    def test_former_name_agent_pages(self):
+        """Pages, settings and agents from before the rename to Tidemark keep working."""
+        from tidemark.page import add_session, current_session, page_sessions
+        head = '<head>\n<meta charset="utf-8">\n<meta name="agent-pages-kind" content="lesson">\n'
+        old = head + '<meta name="agent-pages-session" content="a">\n<title>t</title>'
+        self.assertEqual(page_sessions(old), ["a"])
+        self.assertEqual(add_session(old, "b"), head + '<meta name="tidemark-session" content="a b">\n<title>t</title>')
+        self.assertIn('content="lesson">\n<meta name="tidemark-session" content="a">\n<title>', add_session(head + "<title>t</title>", "a"))
+        with mock.patch.dict(os.environ, {"TIDEMARK_SESSION": "", "AGENT_PAGES_SESSION": "old-1"}):
+            self.assertEqual(current_session(), "old-1")
+        xdg = self.tmp / "xdg"
+        former = xdg / "agent-pages" / "config.toml"
+        former.parent.mkdir(parents=True)
+        former.write_text("")
+        with mock.patch.dict(os.environ, {"TIDEMARK_CONFIG": "", "XDG_CONFIG_HOME": str(xdg)}):
+            self.assertEqual(config.config_path(), former)
+            (xdg / "tidemark").mkdir()
+            (xdg / "tidemark" / "config.toml").write_text("")
+            self.assertEqual(config.config_path(), xdg / "tidemark" / "config.toml")
 
     def test_lesson_new(self):
         self.cfg_file.write_text(f'lessons_dir = "{self.tmp / "lessons"}"\nlesson_theme = "tum"\n')

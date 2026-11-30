@@ -22,9 +22,9 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from agent_pages import config
-from agent_pages.page import page_sessions
-from agent_pages.server import agents, app, library, reports
+from tidemark import config
+from tidemark.page import page_sessions
+from tidemark.server import agents, app, library, reports
 
 S_OLD = "01a20000-0000-7000-8000-00000000a001"
 S_NEW = "01a20000-0000-7000-8000-00000000a002"
@@ -45,9 +45,9 @@ def page(doc_id: str, sessions: str, title: str = "Send test") -> str:
 <html lang="en" data-doc-id="{doc_id}">
 <head>
 <meta charset="utf-8">
-<meta name="agent-pages-session" content="{sessions}">
+<meta name="tidemark-session" content="{sessions}">
 <title>{title}</title>
-<script src="file:///home/someone/code/agent-pages/template/report.js"></script>
+<script src="file:///home/someone/code/tidemark/template/report.js"></script>
 </head><body><main><p>Text.</p></main></body></html>
 """
 
@@ -586,7 +586,7 @@ class SendToAgent(unittest.TestCase):
         until(lambda: self.record()["state"] == "started", what="import and send")
         calls = self.paseo_calls()
         self.assertEqual(calls[0], ["import", "--provider", "pi", "--cwd", str(self.home / "pages"),
-                                    f"--label", f"agent-pages.page={RID}", "--json", str(f)])
+                                    f"--label", f"tidemark.page={RID}", "--json", str(f)])
         self.assertEqual(calls[1], ["send", "--no-wait", "--prompt-file", str(library.DATA / "sends" / "send-0001.md"), IMPORTED])
         self.assertTrue((self.home / "pages").is_dir())
         rec = self.record()
@@ -709,7 +709,7 @@ class SendToAgent(unittest.TestCase):
         run = next(c for c in self.paseo_calls() if c[0] == "run")
         self.assertEqual(run[:8], ["run", "--background", "--json", "--provider", "pi", "--cwd", str(self.page_file.parent),
                                    "--label"])
-        self.assertEqual(run[8], f"agent-pages.page={RID}")
+        self.assertEqual(run[8], f"tidemark.page={RID}")
         self.assertIn(str(library.DATA / "sends" / "send-0002.md"), run[9])
         rec = self.record("send-0002")
         self.assertEqual((rec["state"], rec["agent"]), ("started", NEW_AGENT))

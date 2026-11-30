@@ -1,5 +1,6 @@
-/* agent-pages service worker: the app and every page opened before stay readable with no connection, and open from
-   the cache first. Served by the server at the app root (/sw.js, Cache-Control no-cache), so its scope covers the app,
+/* Tidemark service worker: the app and every page opened before stay readable with no connection, and open from
+   the cache first. Its caches and messages keep the former name agent-pages, so no saved page is lost.
+   Served by the server at the app root (/sw.js, Cache-Control no-cache), so its scope covers the app,
    /app/ and every page under a root, including the pages the app shows in its same-origin iframe.
 
    Which request gets which strategy (strategy() below, tested in tests/sw.test.mjs):

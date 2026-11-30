@@ -6,7 +6,7 @@ template and their neighbours by file:///Users/<name>/... or file:///home/<name>
 as paths under the local home, so a page written on either machine resolves on the other, and the server
 rewrites them to its own URLs on the way out.
 
-A page carries the lesson tag when its head has <meta name="agent-pages-kind" content="lesson"> (KIND_META).
+A page carries the lesson tag when its head has <meta name="tidemark-kind" content="lesson"> (KIND_META).
 The index lists unmarked pages in `pages` (/index.json) and keeps marked pages apart as in-place lessons, each
 under the slug inplace_slug(url), whose comments sync by that slug; `entries` holds every listed page with its
 storage key, which the library (library.py) turns into the one list of GET /api/items. set_kind() adds or removes
@@ -48,7 +48,8 @@ MISS_RESCAN_S = 10  # a 404 under a root triggers a rescan at most this often
 REF_RE = re.compile(r"""(?:src|href|poster|data)\s*=\s*["']([^"'#?]+)""", re.I)
 CSS_URL_RE = re.compile(r"""url\(\s*["']?([^"')#?]+)""", re.I)
 TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
-KIND_META = '<meta name="agent-pages-kind" content="lesson">'
+KIND_META = '<meta name="tidemark-kind" content="lesson">'
+KIND_NAMES = ("tidemark-kind", "agent-pages-kind")  # the second from before the rename to Tidemark
 KIND_HEAD = 20_000  # the marker is read from the start of the file only
 META_RE = re.compile(r"<meta\b[^>]*>", re.I)
 ATTR_RE = re.compile(r"""([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""")
@@ -65,14 +66,14 @@ def _attrs(tag: str) -> dict[str, str]:
 
 
 def _is_kind_meta(tag: str) -> bool:
-    return _attrs(tag).get("name", "").strip().lower() == "agent-pages-kind"
+    return _attrs(tag).get("name", "").strip().lower() in KIND_NAMES
 
 
 def page_kind(text: str) -> str:
     """'lesson' when the start of the page carries the marker with content lesson, else 'report'."""
     for m in META_RE.finditer(text[:KIND_HEAD]):
         a = _attrs(m.group(0))
-        if a.get("name", "").strip().lower() == "agent-pages-kind":
+        if a.get("name", "").strip().lower() in KIND_NAMES:
             return "lesson" if a.get("content", "").strip().lower() == "lesson" else "report"
     return "report"
 
@@ -149,7 +150,7 @@ def servable(path: Path, roots: dict[str, Path]) -> tuple[str, Path] | None:
     """The first root (in config order) that may serve a file, and the file's path under it, judged on the file
     the path resolves to after every symlink: inside the resolved root, with no hidden() segment below it. None
     for anything else, so a link whose own path is harmless but whose target is private or outside every root
-    is refused. The server (pages, assets, listing) and agent-pages url and open share this one check."""
+    is refused. The server (pages, assets, listing) and tidemark url and open share this one check."""
     real = _resolve(path)
     for name, root in roots.items():
         try:
@@ -305,7 +306,7 @@ class Index:
                     listed.add(real)
                     m = TITLE_RE.search(text[:200_000])
                     title = html.unescape(re.sub(r"\s+", " ", m.group(1))).strip() if m else ""
-                    home_root, rel = found  # the target's own URL, the one agent-pages url prints
+                    home_root, rel = found  # the target's own URL, the one tidemark url prints
                     entry = {
                         "title": title or p.stem,
                         "url": f"/{home_root}/" + quote(rel.as_posix()),
@@ -332,7 +333,7 @@ class Index:
         pages.sort(key=lambda d: d["mtime"], reverse=True)
         shared = {k: sorted(u) for k, u in keys.items() if len(u) > 1}
         for k in sorted(set(shared) - self.warned):
-            print(f"agent-pages serve: data-doc-id {k!r} is used by {len(shared[k])} pages, so their comments are not "
+            print(f"tidemark serve: data-doc-id {k!r} is used by {len(shared[k])} pages, so their comments are not "
                   f"synced: {', '.join(shared[k])}", file=sys.stderr, flush=True)
         with self.lock:
             self.pages, self.lessons, self.allowed, self.built = pages, lessons, allowed, time.time()
@@ -442,4 +443,4 @@ class Index:
             try:
                 self.scan()
             except Exception as e:  # noqa: BLE001 - keep serving the last index
-                print(f"agent-pages serve: rescan failed: {e}", file=sys.stderr, flush=True)
+                print(f"tidemark serve: rescan failed: {e}", file=sys.stderr, flush=True)

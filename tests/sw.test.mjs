@@ -464,7 +464,7 @@ test('auto: a page no longer open is evicted when it was auto-downloaded; one sa
 // A page as the server serves it: its head gets review-sync.js and agent-send.js from app.py's inject_boot, so the
 // saved copy has to keep them for comments and Send to agent (its offline copy of the export) to work with no network.
 const servedPage = (body) => execFileSync('uv', ['run', '--quiet', 'python', '-c', `import json, sys
-from agent_pages.server.app import inject_boot
+from tidemark.server.app import inject_boot
 sys.stdout.write(inject_boot(sys.argv[1], json.loads(sys.argv[2]), json.loads(sys.argv[3])))`,
 `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/_template/report.css">
 <script src="/_template/report.js" defer></script></head><body>${body}</body></html>`,

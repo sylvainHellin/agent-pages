@@ -1,5 +1,5 @@
 [project]
-name = "agent-pages"
+name = "tidemark"
 version = "0.1.0"
 description = "An HTML page template and reader app that lets you comment on and answer your AI agent's reports and lessons."
 readme = "README.md"
@@ -9,7 +9,8 @@ requires-python = ">=3.12"
 dependencies = ["pyyaml>=6"]
 
 [project.scripts]
-agent-pages = "agent_pages.cli:main"
+tidemark = "tidemark.cli:main"
+agent-pages = "tidemark.cli:main"  # the former name, for shims, services and habits
 
 [build-system]
 requires = ["uv_build>=0.9,<0.11"]

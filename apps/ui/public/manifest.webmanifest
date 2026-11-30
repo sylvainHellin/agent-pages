@@ -1,6 +1,6 @@
 {
-  "name": "Agent Pages",
-  "short_name": "Agent Pages",
+  "name": "Tidemark",
+  "short_name": "Tidemark",
   "description": "Report pages, lessons, links and the tutor's jobs.",
   "start_url": "./",
   "scope": "./",

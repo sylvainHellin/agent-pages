@@ -1,17 +1,17 @@
-"""agent-pages: HTML pages an agent writes for a person to read and comment on, reports and lessons.
+"""tidemark: HTML pages an agent writes for a person to read and comment on, reports and lessons.
 
-  agent-pages new <path> [--title T] [--id slug] [--theme T]   create a report page from the template
-  agent-pages session <path> [--add [ID]]                      print (or add) the agent sessions that wrote a page
-  agent-pages open <path>                                      open a page in the Mac browser, from either machine
-  agent-pages url <path>                                       print the server link of a page
-  agent-pages drain                                            Mac only: open the pages another machine queued
-  agent-pages lesson new <slug> --title T [...]                create a lesson folder
-  agent-pages fig build <file.tex|file.py>                     render a figure (texfig or matplotlib backend)
-  agent-pages config                                           print the effective configuration
-  agent-pages serve [--host H] [--port P]                      run the server: report pages, lessons, library app
-  agent-pages migrate-items                                    once: move _data/pages.json into _data/items.json
+  tidemark new <path> [--title T] [--id slug] [--theme T]   create a report page from the template
+  tidemark session <path> [--add [ID]]                      print (or add) the agent sessions that wrote a page
+  tidemark open <path>                                      open a page in the Mac browser, from either machine
+  tidemark url <path>                                       print the server link of a page
+  tidemark drain                                            Mac only: open the pages another machine queued
+  tidemark lesson new <slug> --title T [...]                create a lesson folder
+  tidemark fig build <file.tex|file.py>                     render a figure (texfig or matplotlib backend)
+  tidemark config                                           print the effective configuration
+  tidemark serve [--host H] [--port P]                      run the server: report pages, lessons, library app
+  tidemark migrate-items                                    once: move _data/pages.json into _data/items.json
 
-Configuration: ~/.config/agent-pages/config.toml (AGENT_PAGES_CONFIG overrides the path); see config.example.toml.
+Configuration: ~/.config/tidemark/config.toml (TIDEMARK_CONFIG overrides the path); see config.example.toml.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ def cmd_config(cfg: config.Config, _args) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="agent-pages", description=__doc__.split("\n\n")[0],
+    ap = argparse.ArgumentParser(prog="tidemark", description=__doc__.split("\n\n")[0],
                                  epilog=__doc__.split("\n\n", 1)[1], formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new", help="create a report page from the template")
@@ -37,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--id", help="data-doc-id slug (default: the file stem)")
     p.add_argument("--theme", help="theme for this page (default: the config's theme)")
     p.add_argument("--session", help="id of the agent session writing the page "
-                   "(default: $AGENT_PAGES_SESSION, else $PI_SESSION_ID, else $AMP_CURRENT_THREAD_ID)")
+                   "(default: $TIDEMARK_SESSION, else $PI_SESSION_ID, else $AMP_CURRENT_THREAD_ID)")
     p.set_defaults(fn=report.cmd_new)
     p = sub.add_parser("session", help="print the agent sessions that wrote a page, oldest first")
     p.add_argument("path")
@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> None:
         cfg = config.load()
         args.fn(cfg, args)
     except config.ConfigError as e:
-        print(f"agent-pages: {e}", file=sys.stderr)
+        print(f"tidemark: {e}", file=sys.stderr)
         sys.exit(2)
 
 

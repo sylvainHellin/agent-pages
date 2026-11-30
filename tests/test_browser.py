@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agent_pages import TEMPLATE_DIR
+from tidemark import TEMPLATE_DIR
 
 try:
     from playwright.sync_api import Error as PlaywrightError, sync_playwright
@@ -193,7 +193,7 @@ class NarrowColumn(Browser):
 class CodeBlocks(Browser):
     def test_a_long_line_wraps_inside_the_block(self):
         """A code block wraps a long line instead of scrolling sideways, so the next line is in view; indentation stays."""
-        long = "agent-pages new ~/code/project/.sync/2026-11-30_a-page.html --title " + "a-long-argument " * 30
+        long = "tidemark new ~/code/project/.sync/2026-11-30_a-page.html --title " + "a-long-argument " * 30
         p = self.write(sections(f"<pre data-lang='bash'><code>{long}\n    indented next line</code></pre>"), "code-wrap")
         for width in (390, 1200):
             with self.subTest(width=width):

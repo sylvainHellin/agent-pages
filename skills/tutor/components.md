@@ -1,6 +1,6 @@
 # Lesson components
 
-A lesson page uses every component of the page template (`template/README.md` in the agent-pages repo, and the `agent-pages` skill); these are the parts specific to lessons.
+A lesson page uses every component of the page template (`template/README.md` in the tidemark repo, and the `tidemark` skill); these are the parts specific to lessons.
 
 ## Recall cards
 

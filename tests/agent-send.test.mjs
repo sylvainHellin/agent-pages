@@ -23,7 +23,7 @@ function browser({ sessions = 'aaaaaaaa-0000-4000-8000-000000000001' } = {}) {
     },
     document: {
       visibilityState: 'visible',
-      querySelector: (sel) => (sel === 'meta[name="agent-pages-session"]' && sessions != null
+      querySelector: (sel) => (sel === 'meta[name="tidemark-session"], meta[name="agent-pages-session"]' && sessions != null
         ? { getAttribute: () => sessions } : null),
       addEventListener: (t, f) => ((listeners[t] = listeners[t] || []).push(f)),
     },
@@ -75,7 +75,7 @@ const rec = (over) => ({ id: 'x', page: PAGE, state: 'pending', route: 'live', w
 
 test('no button without the server or without a session to send to', () => {
   const none = browser()
-  assert.equal(none.controller(), null) // the page was not served by agent-pages: no AgentSend.page()
+  assert.equal(none.controller(), null) // the page was not served by tidemark: no AgentSend.page()
   const noSession = browser({ sessions: null })
   noSession.win.AgentSend.page({ api: '/api/', page: PAGE, new: false })
   assert.equal(noSession.controller(), null)
@@ -211,7 +211,7 @@ test('none stored after the server start grace offers Start a new agent too; wit
 })
 
 test('none on a page without a session line says the page records no agent session and still offers Start a new agent', async () => {
-  for (const sessions of [null, '  ']) { // no agent-pages-session meta, or an empty one
+  for (const sessions of [null, '  ']) { // no tidemark-session meta, or an empty one
     const b = browser({ sessions })
     b.win.AgentSend.page({ api: '/api/', page: PAGE, new: true })
     const c = b.controller()

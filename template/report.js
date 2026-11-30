@@ -3,7 +3,7 @@
    This script builds the top bar, outline, collapsible sections, change marks since the last read (block and
    word diff against a baseline in localStorage), search, figure lightbox, code copy buttons, question controls
    and the review layer (text comments, element picker, general notes, answers, Markdown export (Cmd+Shift+X),
-   Send to agent next to Export on a page agent-pages serves (agent-send.js),
+   Send to agent next to Export on a page tidemark serves (agent-send.js),
    Vim keys in every review text box, on by default, single-key shortcuts n c ? ] [ d and an in-page
    confirmation dialog).
    Vanilla JS, no dependencies; works from file:// and inlined by bundle.py.
@@ -1553,7 +1553,7 @@
       put(RKEY, round);
     }
     /* Default: on with a mouse, off on touch screens (no Esc key, and a box left in NORMAL eats typing);
-       <html data-vim-default="off"> (written by `agent-pages new` when the config sets vim_default = false)
+       <html data-vim-default="off"> (written by `tidemark new` when the config sets vim_default = false)
        turns the default off on every device. An explicit toggle, stored under VKEY, wins on any device. */
     var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     var vimDefaultOff = document.documentElement.getAttribute('data-vim-default') === 'off';
@@ -2175,7 +2175,7 @@
       out.push('# Comments on ' + (norm(document.title) || base));
       out.push('');
       out.push('File: `' + filePath + '`');
-      var sessions = document.querySelector('meta[name="agent-pages-session"]');
+      var sessions = document.querySelector('meta[name="tidemark-session"], meta[name="agent-pages-session"]');
       sessions = sessions ? (sessions.getAttribute('content') || '').trim().split(/\s+/).filter(Boolean) : [];
       if (sessions.length) out.push('Written in agent session' + (sessions.length > 1 ? 's' : '') + ': ' +
         sessions.map(function (s) { return '`' + s + '`'; }).join(', ') + '.');
@@ -2219,7 +2219,7 @@
     btnExport.addEventListener('click', function () { exportMd(false); });
     $('bn-export').addEventListener('click', function () { exportMd(true); });
 
-    /* ---------- Send to agent (agent-send.js, only on a page agent-pages serves) ---------- */
+    /* ---------- Send to agent (agent-send.js, only on a page tidemark serves) ---------- */
     /* The More menu item's line sits under the bar like the toast, with a close button; the panel has its own line.
        Both show the same send. A Sent line under the bar goes away after a while, the panel's stays. */
     var sender = window.AgentSend && window.AgentSend.controller ? window.AgentSend.controller({

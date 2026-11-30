@@ -1,10 +1,10 @@
-"""agent-pages fig build <file.tex|file.py>: render a figure for a page with the configured backend.
+"""tidemark fig build <file.tex|file.py>: render a figure for a page with the configured backend.
 
 texfig      a .tex file holding a tikzpicture, rendered by examples/build.sh of a tex-fig checkout
             (https://github.com/sylvainHellin/tex-fig; config key texfig_dir) to a PNG next to the source.
             Needs tectonic and pdftoppm (poppler) on the PATH.
 matplotlib  a .py script run with `uv run --with matplotlib`, in its own folder; the script writes its
-            own image files, and AGENT_PAGES_FIG_OUT names the output folder it should use.
+            own image files, and TIDEMARK_FIG_OUT names the output folder it should use.
 none        figures are off; pages carry no rendered figures.
 The backend follows the file type; figure_backend = "none" in the config turns both off.
 """
@@ -28,7 +28,7 @@ NONE_HELP = (
 
 
 def fail(msg: str, code: int = 2):
-    print(f"agent-pages: {msg}", file=sys.stderr)
+    print(f"tidemark: {msg}", file=sys.stderr)
     sys.exit(code)
 
 
@@ -59,7 +59,7 @@ def build_matplotlib(cfg: Config, src: Path, out: Path, a) -> int:
     uv = shutil.which("uv")
     if not uv:
         fail("the matplotlib backend runs scripts with uv, which is not on the PATH")
-    env = dict(os.environ, AGENT_PAGES_FIG_OUT=str(out))
+    env = dict(os.environ, TIDEMARK_FIG_OUT=str(out), AGENT_PAGES_FIG_OUT=str(out))  # the second for older scripts
     return subprocess.call([uv, "run", "--no-project", "--quiet", "--with", "matplotlib", str(src)],
                            cwd=src.parent, env=env)
 
@@ -76,7 +76,7 @@ def cmd_fig_build(cfg: Config, a) -> None:
         sys.exit(build_texfig(cfg, src, out, a))
     if src.suffix == ".py":
         sys.exit(build_matplotlib(cfg, src, out, a))
-    fail(f"{src.name}: agent-pages fig builds .tex (texfig) and .py (matplotlib) files", 1)
+    fail(f"{src.name}: tidemark fig builds .tex (texfig) and .py (matplotlib) files", 1)
 
 
 def add_parser(sub) -> None:

@@ -38,5 +38,5 @@ def app_theme_css(theme: Path, name: str = "") -> str:
         start = base.find(FONTS_START)
         faces = FONT_FACE.findall(base[start:]) if start >= 0 else []
         fonts = "\n".join(f for f in faces if '"Report Inter' in f)
-    head = f"/* agent-pages: tokens of the app theme {name or theme.stem}, prefixed --pg- for the library app */\n"
+    head = f"/* tidemark: tokens of the app theme {name or theme.stem}, prefixed --pg- for the library app */\n"
     return head + prefixed(tokens) + "\n" + prefixed(own) + "\n" + fonts + "\n"

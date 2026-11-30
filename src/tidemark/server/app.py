@@ -1,4 +1,4 @@
-"""agent-pages serve: one HTTP server (stdlib ThreadingHTTPServer) for the report pages, the lessons and the library app.
+"""tidemark serve: one HTTP server (stdlib ThreadingHTTPServer) for the report pages, the lessons and the library app.
 
   GET  /                         the library app (apps/ui/dist, built with pnpm in apps/ui): lessons and report pages
   GET  /<root>/<path>            a report page under a configured root, file:// links rewritten; only indexed
@@ -19,7 +19,7 @@
                                  none (404 for an unknown id, 409 for a shared data-doc-id), in one write
   GET  /index.json               the indexed pages without the lesson marker, newest first, for scripts
   GET  /api/pages/status?url=u   {"sha256" of the page file, "shared": other pages with its data-doc-id}: what
-                                 `agent-pages open` waits for before it opens the server's copy
+                                 `tidemark open` waits for before it opens the server's copy
   GET/POST /api/reviews/<id>     answers, comments, notes of a report page (409 when its data-doc-id is shared);
                                  POST {"data", "at"}: 409 {"stale": true} when another device saved since "at"
   GET  /lessons/<slug>/...       a lesson page and its figures; /lessons/_assets/... shared CSS/JS
@@ -45,7 +45,7 @@
   POST /api/agents/claim/<id> {pid, host}, /release/<id>, /started/<id>; DELETE /api/agents/<session>   the same pi
 
 Every URL the UI uses is relative, so the app works at the server root and behind a path prefix.
-The settings come from the agent-pages config (host, port, roots, lessons_dir, vault, template_aliases).
+The settings come from the tidemark config (host, port, roots, lessons_dir, vault, template_aliases).
 The agent job runner is off (jobs.TUIOS) until it drives hc instead of tuios.
 """
 
@@ -105,7 +105,7 @@ mimetypes.add_type("image/webp", ".webp")
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "agent-pages/1"
+    server_version = "tidemark/1"
     site: Site
     index: Index
     theme: Path | None = None  # the app theme's stylesheet
@@ -291,7 +291,7 @@ class Handler(BaseHTTPRequestHandler):
         return boot
 
     def _page_status(self, url: str):
-        """The version of a page the server would serve, for `agent-pages open`."""
+        """The version of a page the server would serve, for `tidemark open`."""
         if url.startswith("/lessons/"):  # /lessons/<slug>/ or /lessons/<slug>/index.html
             parts = url[len("/lessons/"):].strip("/").split("/")
             real = library.page_file(parts[0]) if parts[1:] in ([], ["index.html"]) else None
@@ -610,7 +610,7 @@ def build(cfg: Config, host: str | None = None, port: int | None = None) -> tupl
     try:
         theme = cfg.theme_css(cfg.app_theme)
     except ConfigError as e:  # the app keeps its own look
-        print(f"agent-pages serve: app theme: {e}", flush=True)
+        print(f"tidemark serve: app theme: {e}", flush=True)
         theme = None
     handler = type("PagesHandler", (Handler,), {"site": site, "index": index, "theme": theme, "theme_name": cfg.app_theme})
     return ThreadingHTTPServer((host, port), handler), index
@@ -625,7 +625,7 @@ def serve(cfg: Config, args) -> None:
     threading.Thread(target=index.loop, daemon=True, name="page-index").start()
     host, port = srv.server_address[:2]
     roots = ", ".join(f"{k}={v}" for k, v in cfg.roots.items()) or "none"
-    print(f"agent-pages serve: http://{host}:{port}/  {len(index.pages)} report pages (roots: {roots})  "
+    print(f"tidemark serve: http://{host}:{port}/  {len(index.pages)} report pages (roots: {roots})  "
           f"lessons: {library.LESSONS}  vault: {library.VAULT}", flush=True)
     srv.serve_forever()
 
@@ -638,12 +638,12 @@ def _scanned_index(cfg: Config) -> Index:
 
 
 def migrate_items(cfg: Config, _args) -> None:
-    """agent-pages migrate-items: move <lessons_dir>/_data/pages.json into items.json once (library.migrate_items)."""
+    """tidemark migrate-items: move <lessons_dir>/_data/pages.json into items.json once (library.migrate_items)."""
     library.configure(cfg.lessons_dir, cfg.vault)
     try:
         lines = library.migrate_items(_scanned_index(cfg))
     except library.MigrationError as e:
-        print(f"agent-pages migrate-items: {e}", file=sys.stderr)
+        print(f"tidemark migrate-items: {e}", file=sys.stderr)
         sys.exit(1)
     for line in lines:
         print(line)

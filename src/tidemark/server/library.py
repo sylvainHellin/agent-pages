@@ -27,7 +27,7 @@ items.json is written only by a PATCH, by mark_sent, with the fields they set, a
 a tutor lesson's entry lacks comes from its lesson.json, read on every listing and never written, whose status
 open|done|archived (learning and understood still read as open and done) the tutor skill sets. A page under a root
 has only its entry: the older _data/pages.json (URL-keyed, so its fields were lost on a move and inherited by a new
-page at an old URL) is never read for the list; `agent-pages migrate-items` moves it into items.json once. A lesson.json newer than the stored entry's `updated` wins for a field whose value it
+page at an old URL) is never read for the list; `tidemark migrate-items` moves it into items.json once. A lesson.json newer than the stored entry's `updated` wins for a field whose value it
 changed since that PATCH (`lesson` keeps the values lesson.json had then), so the tutor's later edits show. Known
 limitation: a field the tutor changes and later changes back to its value at that PATCH, with no PATCH between,
 shows the stored value again, since it looks like a rewrite that left the field alone. A PATCH
@@ -51,7 +51,7 @@ from ..page import page_sessions
 from . import reports
 
 ASSETS = TEMPLATE_DIR  # shared page assets are code: the repo template, served at /lessons/_assets/
-LESSONS = Path.home() / ".local/share/agent-pages/lessons"  # replaced by configure()
+LESSONS = Path.home() / ".local/share/tidemark/lessons"  # replaced by configure()
 DATA = LESSONS / "_data"
 VAULT: Path | None = None
 PROJECT_DIRS = ("02-areas", "01-projects")

@@ -52,9 +52,10 @@ def set_doc_id(page: str, slug: str) -> str:
 
 # The agent sessions that wrote a page, oldest first (the newest last), so a later session can look up the
 # conversation behind it and Send to agent reaches the newest one first.
-# AGENT_PAGES_SESSION serves any agent harness and wins; else PI_SESSION_ID, unless that is a pi-subagents child;
-# else Amp's AMP_CURRENT_THREAD_ID.
-SESSION_META = re.compile(r'<meta\s+name="agent-pages-session"\s+content="([^"]*)"\s*/?>\n?', re.I)
+# TIDEMARK_SESSION serves any agent harness and wins; else PI_SESSION_ID, unless that is a pi-subagents child;
+# else Amp's AMP_CURRENT_THREAD_ID. The names from before the rename to Tidemark (AGENT_PAGES_SESSION, the meta
+# agent-pages-session and agent-pages-kind) are still read; a page gets the new name when its line is rewritten.
+SESSION_META = re.compile(r'<meta\s+name="(?:tidemark|agent-pages)-session"\s+content="([^"]*)"\s*/?>\n?', re.I)
 # The prompt markers of a pi-subagents child (the same test as the agent-pages-inbox pi extension).
 SUBAGENT_RE = re.compile(r"<active_agent name=|<sub_agent_context>|operating as a sub-agent")
 HEAD_LINES = 12  # the session header and the system prompt sit in the first lines of a pi session file
@@ -101,7 +102,7 @@ def _pi_session() -> str | None:
 
 
 def current_session() -> str | None:
-    value = os.environ.get("AGENT_PAGES_SESSION", "").strip()
+    value = (os.environ.get("TIDEMARK_SESSION") or os.environ.get("AGENT_PAGES_SESSION") or "").strip()
     if value:
         return value
     if os.environ.get("PI_SESSION_ID", "").strip():
@@ -122,10 +123,10 @@ def add_session(page: str, session: str) -> str:
     if not session or ids[-1:] == [session]:
         return page
     kept = [i for i in ids if i != session]
-    line = f'<meta name="agent-pages-session" content="{html.escape(" ".join(kept + [session]))}">\n'
+    line = f'<meta name="tidemark-session" content="{html.escape(" ".join(kept + [session]))}">\n'
     if ids:
         return SESSION_META.sub(lambda _: line, page, count=1)
-    anchor = re.search(r'<meta\s+name="agent-pages-kind"[^>]*>\n?', page, re.I) or re.search(r"<meta\s+charset[^>]*>\n?", page, re.I)
+    anchor = re.search(r'<meta\s+name="(?:tidemark|agent-pages)-kind"[^>]*>\n?', page, re.I) or re.search(r"<meta\s+charset[^>]*>\n?", page, re.I)
     if not anchor:
         return page
     end = anchor.end()

@@ -201,7 +201,7 @@ export function startOffline(): void {
   navigator.serviceWorker
     .register(rootUrl('sw.js'), { scope: APP_ROOT.href })
     .then(persistOnce)
-    .catch((e) => first && console.warn('agent-pages: no offline worker:', e))
+    .catch((e) => first && console.warn('tidemark: no offline worker:', e))
 }
 
 /** WebKit keeps a Home Screen app's storage when asked: asked once, and not again once granted. */

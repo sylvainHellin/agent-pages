@@ -507,7 +507,7 @@ def _mark_sent(rec: dict, at: float) -> None:
     try:
         library.mark_sent(rec["key"], at)
     except OSError as e:
-        print(f"agent-pages serve: send {rec['id']}: could not mark the page sent: {e}", file=sys.stderr, flush=True)
+        print(f"tidemark serve: send {rec['id']}: could not mark the page sent: {e}", file=sys.stderr, flush=True)
 
 
 def markdown(send_id: str) -> str:
@@ -670,7 +670,7 @@ def _deliver(send_id: str, work) -> None:
     try:
         work(rec)
     except Exception as e:  # noqa: BLE001 - any error fails the send rather than leaving it claimed
-        print(f"agent-pages serve: send {send_id} failed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        print(f"tidemark serve: send {send_id} failed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         with _lock:
             rec = _load(send_id) or rec
             rec.update(state="failed", error=str(e)[:2000])
@@ -708,7 +708,7 @@ def after_grace() -> None:
         try:
             out = _route(rec)
         except Exception as e:  # noqa: BLE001 - one bad record must not stop the others
-            print(f"agent-pages serve: send {send_id}: {e}", file=sys.stderr, flush=True)
+            print(f"tidemark serve: send {send_id}: {e}", file=sys.stderr, flush=True)
             out = {"route": "failed", "state": None, "error": str(e)[:2000]}
         if out.get("state") is not None:
             continue  # routed and stored
@@ -884,7 +884,7 @@ def _holders(session: str, f: Path, cwd: str) -> list[dict]:
     return found
 
 
-HELD = "a pi without the agent-pages extension may hold this session in {}: reload it, or resume anyway"
+HELD = "a pi without the tidemark extension may hold this session in {}: reload it, or resume anyway"
 
 
 def _resume(rec: dict, md: str | None, session: str, files: list[Path]) -> dict:
@@ -903,7 +903,7 @@ def _resume(rec: dict, md: str | None, session: str, files: list[Path]) -> dict:
         return _fail(rec, md, "working folder removed")
     if time.time() - mtime < FRESH_S:
         return _fail(rec, md, f"the session was written in the last {int(FRESH_S // 60)} minutes, so a pi without "
-                              "the agent-pages extension may still hold it: send again once it is closed")
+                              "the tidemark extension may still hold it: send again once it is closed")
     if not rec.get("force"):
         held = _holders(session, f, cwd)
         if held:
@@ -927,8 +927,8 @@ def _route_new(rec: dict, item: dict, md: str) -> dict:
     rec.update(route="new", harness="paseo", host=HOST, where="new agent")
 
     def work(r: dict) -> None:
-        prompt = (f"The reader commented on the agent-pages page {page}. Read their comment export in {r['markdown']} "
-                  "and address every comment and answer as the agent-pages skill describes.")
+        prompt = (f"The reader commented on the tidemark page {page}. Read their comment export in {r['markdown']} "
+                  "and address every comment and answer as the tidemark skill describes.")
         agent = _agent_id(_run("new", cwd=str(page.parent), page=r["page"], prompt=prompt))
         r.update(agent=agent, where=agent)
         threading.Thread(target=_record_session, args=(r["id"], agent, page), daemon=True).start()
@@ -967,7 +967,7 @@ def _record_session(send_id: str, agent: str, page: Path) -> None:
             os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))  # the server's write is no revision: Sent stays
             tmp.replace(page)
     except OSError as e:
-        print(f"agent-pages serve: send {send_id}: could not add session {session} to {page}: {e}", file=sys.stderr,
+        print(f"tidemark serve: send {send_id}: could not add session {session} to {page}: {e}", file=sys.stderr,
               flush=True)
         return
     with _lock:

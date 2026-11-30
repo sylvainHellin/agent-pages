@@ -1,7 +1,7 @@
 # Figures on a page
 
 One figure per idea, and it agrees with the text next to it.
-`agent-pages config` shows `figure_backend` (texfig, matplotlib or none) and `texfig_dir`.
+`tidemark config` shows `figure_backend` (texfig, matplotlib or none) and `texfig_dir`.
 
 ## Existing visuals first
 
@@ -18,7 +18,7 @@ One figure per idea, and it agrees with the text next to it.
 - A relative path suits a page that stays in its folder; a `data:` URI keeps a page that travels as one file.
 - Inline `<svg>` with a `viewBox` works too, and the page tokens (`fill="currentColor"`, `fill="var(--surface)"`, `stroke="var(--ocean)"`) make it follow the theme and dark mode.
 
-## Draw with `agent-pages fig build <file>`
+## Draw with `tidemark fig build <file>`
 
 The backend follows the file type, and the PNG lands next to the source (`-o <dir>` elsewhere).
 
@@ -27,7 +27,7 @@ The backend follows the file type, and the PNG lands next to the source (`-o <di
   Start from the nearest figure in its `examples/` rather than an empty canvas, author on a centimetre canvas and wrap the picture in `\resizebox{\tffigwidth}{!}{...}`.
   Colours are style arguments (`tfarrowc=tfGreen`), never hard-coded; align with `\tfrow` and `\tfcol` instead of guessed coordinates; panels and group boxes come last, fitted around their content.
   `--palette`, `--font` and `--dpi` change the look; `--steps <n>` writes one PNG per reveal step.
-- `.py` (matplotlib backend): a script that writes its images into the folder `$AGENT_PAGES_FIG_OUT` names; it runs with uv and matplotlib, in its own folder.
+- `.py` (matplotlib backend): a script that writes its images into the folder `$TIDEMARK_FIG_OUT` names; it runs with uv and matplotlib, in its own folder.
   Colours come from the page's theme or the project's brand palette, never the library defaults; one solid segment per category, no hatching; legend outside the plot area; no title inside the image that repeats the caption.
 - `none`: no rendered figures; use existing visuals and inline SVG.
 

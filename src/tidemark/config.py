@@ -1,4 +1,4 @@
-"""User configuration: ~/.config/agent-pages/config.toml, or the file AGENT_PAGES_CONFIG names.
+"""User configuration: ~/.config/tidemark/config.toml, or the file TIDEMARK_CONFIG names.
 
 Every key has a default, so a missing or empty file works on localhost.
 See config.example.toml at the repo root for the keys and what they do.
@@ -31,9 +31,9 @@ REMOTE_OPEN_KEYS = {"queue", "mac_home", "log", "synced"}
 #   inspect  {agent}
 # Every value is a validated UUID, a hex review id or a path the server chose; nothing comes from page HTML.
 PASEO_COMMANDS = {
-    "import": "paseo import --provider pi --cwd {pages_dir} --label agent-pages.page={page} --json {session_file}",
+    "import": "paseo import --provider pi --cwd {pages_dir} --label tidemark.page={page} --json {session_file}",
     "send": "paseo send --no-wait --prompt-file {prompt_file} {agent}",
-    "new": "paseo run --background --json --provider pi --cwd {cwd} --label agent-pages.page={page} {prompt}",
+    "new": "paseo run --background --json --provider pi --cwd {cwd} --label tidemark.page={page} {prompt}",
     "inspect": "paseo inspect --json {agent}",
 }
 PASEO_PLACEHOLDERS = {
@@ -71,7 +71,7 @@ class ConfigError(Exception):
 
 @dataclass
 class RemoteOpen:
-    """How `agent-pages open` on a machine without a browser reaches the Mac (queue folder carried by Syncthing)."""
+    """How `tidemark open` on a machine without a browser reaches the Mac (queue folder carried by Syncthing)."""
 
     queue: Path | None = None
     mac_home: Path | None = None
@@ -106,16 +106,17 @@ class Config:
 
 
 def config_path() -> Path:
-    env = os.environ.get("AGENT_PAGES_CONFIG")
+    env = os.environ.get("TIDEMARK_CONFIG") or os.environ.get("AGENT_PAGES_CONFIG")
     if env:
         return Path(env).expanduser()
     base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config").expanduser()
-    return base / "agent-pages" / "config.toml"
+    path, former = base / "tidemark" / "config.toml", base / "agent-pages" / "config.toml"  # before the rename to Tidemark
+    return former if not path.exists() and former.exists() else path
 
 
 def default_lessons_dir() -> Path:
     base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share").expanduser()
-    return base / "agent-pages" / "lessons"
+    return base / "tidemark" / "lessons"
 
 
 def theme_css(theme: str) -> Path:

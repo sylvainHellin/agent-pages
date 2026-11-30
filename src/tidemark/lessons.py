@@ -1,4 +1,4 @@
-"""agent-pages lesson new: create a lesson folder in the lessons folder and print its path and link.
+"""tidemark lesson new: create a lesson folder in the lessons folder and print its path and link.
 
 The folder is <lessons_dir>/YYYY-MM-DD_<slug>/ with index.html (template/lesson.html, placeholders
 filled), lesson.json (metadata the library reads) and figures/. Without --project the project is
@@ -48,7 +48,7 @@ def guess_project(cfg: Config, cwd: Path) -> str | None:
 def ensure_assets_link(lessons_dir: Path) -> None:
     link = lessons_dir / "_assets"
     if link.is_symlink() and not link.exists():
-        print(f"agent-pages: warning: {link} is a broken symlink; point it at {TEMPLATE_DIR}", file=sys.stderr)
+        print(f"tidemark: warning: {link} is a broken symlink; point it at {TEMPLATE_DIR}", file=sys.stderr)
     elif not link.exists():
         link.symlink_to(TEMPLATE_DIR, target_is_directory=True)
 
@@ -71,10 +71,10 @@ def cmd_lesson_new(cfg: Config, a) -> None:
     slug_part = re.sub(r"[^a-z0-9-]+", "-", a.slug.lower()).strip("-")
     slug = f"{a.date}_{slug_part}"
     if not SLUG_RE.match(slug):
-        sys.exit(f"agent-pages: bad slug: {slug}")
+        sys.exit(f"tidemark: bad slug: {slug}")
     chosen = list(a.project)
     if chosen and not cfg.vault:
-        sys.exit("agent-pages: --project needs a vault in the config (key `vault`)")
+        sys.exit("tidemark: --project needs a vault in the config (key `vault`)")
     if not chosen and not a.no_project:
         g = guess_project(cfg, Path.cwd())
         if g:
@@ -82,13 +82,13 @@ def cmd_lesson_new(cfg: Config, a) -> None:
     known = {p["id"] for p in projects(cfg)}
     unknown = [p for p in chosen if p not in known]
     if unknown:
-        sys.exit(f"agent-pages: not an open project or area in the vault: {', '.join(unknown)}")
+        sys.exit(f"tidemark: not an open project or area in the vault: {', '.join(unknown)}")
 
     cfg.lessons_dir.mkdir(parents=True, exist_ok=True)
     ensure_assets_link(cfg.lessons_dir)
     d = cfg.lessons_dir / slug
     if d.exists():
-        sys.exit(f"agent-pages: exists already: {d}")
+        sys.exit(f"tidemark: exists already: {d}")
     page = lesson_page(cfg, slug, a.title, a.topic, a.date, a.sources)
     (d / "figures").mkdir(parents=True)
     (d / "index.html").write_text(page, encoding="utf-8")

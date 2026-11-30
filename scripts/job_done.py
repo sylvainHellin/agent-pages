@@ -3,7 +3,7 @@
 
   tutor-job-done <job id> <lesson folder name>       the lesson is written or revised
   tutor-job-done <job id> --failed "<reason>"        the job could not be done
-  --api URL   the library server (default: host and port from the agent-pages config)
+  --api URL   the library server (default: host and port from the tidemark config)
 """
 import argparse
 import os
@@ -18,7 +18,7 @@ ap.add_argument("lesson", nargs="?", default="")
 ap.add_argument("--failed", metavar="REASON")
 def _default_api() -> str:
     try:
-        from agent_pages.config import load
+        from tidemark.config import load
         cfg = load()
         return f"http://{cfg.host}:{cfg.port}"
     except Exception:

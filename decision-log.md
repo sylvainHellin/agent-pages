@@ -1,15 +1,14 @@
 # Decision log
 
-## 2026-11-30 - agent-pages stays Sylvain's own tool, made easy for others to self-host if they want, as one Python package an agent installs from INSTALL.md, with one command route to every agent harness
+## 2026-11-30 - Tidemark stays Sylvain's own tool, made easy for others to self-host if they want, as one Python package an agent installs from INSTALL.md, with one command route to every agent harness
 Why: Sylvain wants others to be able to use it (colleagues at the LLM round table, Suhyung), but not to turn it into a product: his time goes to features he uses himself.
-Rule: work for others is limited to what makes a self-hosted install easy; no branding, naming round or growth work.
-Rule: the name stays agent-pages; Tidemark is the preferred name should it ever be renamed, collisions with other products accepted.
+Rule: work for others is limited to what makes a self-hosted install easy; no growth or marketing work.
 Rule: a release is one Python package with the library app built in by CI, installed with `uv tool install`; the server needs neither Node nor a container.
 Rule: the install is an instruction file for agents (INSTALL.md); the README's install line is a sentence to paste into an agent, and the same file updates an install.
-Rule: Send to agent reaches every harness through one configured command per harness (resume the session headless with the export as prompt), run by an `agent-pages relay` on the machine where the session lives.
+Rule: Send to agent reaches every harness through one configured command per harness (resume the session headless with the export as prompt), run by a `tidemark relay` on the machine where the session lives.
 Rule: the pi extension and the Amp plugin stay as optional live delivery: an open session gets the send queued inside it, anything else goes through the relay's command.
 Rule: every user runs their own server (a VPS, a home server, a laptop); there is no hosted version.
-Rule: agents keep writing pages as HTML; `agent-pages outline` and `agent-pages check`, images kept as files next to the page and a short reference card for agents make that cheaper and safer.
+Rule: agents keep writing pages as HTML; `tidemark outline` and `tidemark check`, images kept as files next to the page and a short reference card for agents make that cheaper and safer.
 Rule: no native app until a feature needs native code (share sheet, notifications); the home-screen app stays.
 Rejected: a container image as the main install (the only dependency is PyYAML, pinned in uv.lock); one adapter per harness, such as a Claude Code channel or a Codex app-server client (each needs its own setup); any hosted service run by Sylvain; a structured page source compiled to HTML or an MCP server for pages (one more format, or context in every session); retesting Plannotator first (the library, figures and offline phone reading are reason enough to keep building).
 Source: comment exports of .sync/2026-11-30_agent-pages-product.html, rounds 1 to 4, 2026-11-30.
@@ -17,7 +16,7 @@ Status: accepted
 
 ## 2026-11-28 - Send to agent reaches Amp threads through an Amp plugin, and an Amp send counts as started once Amp accepts it
 Why: Sylvain runs most agents in Amp, also inside herdr, and Send to agent only knew pi session ids (UUIDs).
-Rule: a page's session line may hold Amp thread ids (`T-` and a UUID); `agent-pages new` and `session --add` record `$AMP_CURRENT_THREAD_ID` after `$AGENT_PAGES_SESSION` and `$PI_SESSION_ID`, so a pi started from an Amp shell still records its own session.
+Rule: a page's session line may hold Amp thread ids (`T-` and a UUID); `tidemark new` and `session --add` record `$AMP_CURRENT_THREAD_ID` after `$TIDEMARK_SESSION` and `$PI_SESSION_ID`, so a pi started from an Amp shell still records its own session.
 Rule: the server registers and routes an Amp thread like a pi session (harness `amp`, or `herdr` with its terminal); with no stream and no registration the send is `none`, since an Amp thread has no Paseo agent or session file to resume.
 Rule: the `agent-pages-inbox` Amp plugin (Sylvain's dotfiles) listens for every thread its process sees start, appends a send with `appendUserMessage(..., {steer: true})` and reports it started as soon as the append succeeds, since Amp keeps queued messages in the thread rather than in the plugin's memory.
 Rule: on dispose it releases only the claims it has not appended yet, then deletes each live thread's registration.
@@ -25,9 +24,9 @@ Rejected: matching the appended text against `agent.start` (a steering message m
 Source: Sylvain's session, 2026-11-28.
 Status: accepted
 
-## 2026-11-22 - _data/pages.json is migrated once into items.json by agent-pages migrate-items, and the list never reads it
+## 2026-11-22 - _data/pages.json is migrated once into items.json by tidemark migrate-items, and the list never reads it
 Why: pages.json is keyed by URL while items.json is keyed by data-doc-id, so the read-time fallback lost a page's fields when the page moved and handed them to any new page written at the old URL; Sylvain's pages.json held only 3 entries, each {"status": "understood"}.
-Rule: `agent-pages migrate-items`, run by hand, copies the fields of each pages.json URL that names an indexed page into that page's items.json entry (understood -> done, learning -> open), never over a field the entry already has.
+Rule: `tidemark migrate-items`, run by hand, copies the fields of each pages.json URL that names an indexed page into that page's items.json entry (understood -> done, learning -> open), never over a field the entry already has.
 Rule: migrate-items runs once with the server stopped, since it is its own process and the items.json lock holds only within one process.
 Rule: a URL with no page now, or whose data-doc-id several pages share, is printed and dropped; pages.json is then renamed pages.json.migrated, so a second run does nothing; the server never runs the migration at start.
 Rule: lesson.json stays a live fallback for tutor lessons, since the tutor skill keeps writing it.
@@ -46,7 +45,7 @@ Status: accepted
 
 ## 2026-11-18 - What is served is decided by the file a path resolves to, after every symlink
 Why: the hidden-folder check read only the requested path, so a harmless-looking link (notes/link.html -> ../.git/config, a folder link notes/g -> ../.git, a link out of every root) served private content; a review found it on 60550a8 and its parent.
-Rule: a file is served only when its resolved path is inside a resolved root with no hidden() segment below it; reports.servable() is the one check for pages, assets, the listing and agent-pages url and open.
+Rule: a file is served only when its resolved path is inside a resolved root with no hidden() segment below it; reports.servable() is the one check for pages, assets, the listing and tidemark url and open.
 Rule: a link to a servable page keeps working at the link's URL and is listed once, under the target's own URL, so the target's comments keep syncing.
 Rule: the lessons folder's _assets link into the repo template keeps working through the template route, which runs before this check.
 Rejected: refusing every symlink (links between servable folders are legitimate); following links only inside one root (a link to a servable file in another root is harmless).
@@ -55,7 +54,7 @@ Status: accepted
 
 ## 2026-11-18 - A repo's .sync folder under a root is served; every other hidden folder stays private
 Why: the skills tell agents to save a page in the repo's .sync/, and ~/Documents/basenord became a git repo with a real .sync/ folder, which the server and agent-pages url refused as hidden.
-Rule: a path segment named exactly .sync passes the hidden-folder check in the server (pages, their assets, the index and the app's listing) and in agent-pages url and open; reports.hidden() is the one check for both.
+Rule: a path segment named exactly .sync passes the hidden-folder check in the server (pages, their assets, the index and the app's listing) and in tidemark url and open; reports.hidden() is the one check for both.
 Rule: every other dot segment (.git, .agents, .stversions, dotfiles) and SKIP_DIRS stay refused, including below .sync (.sync/.cache); the CLI now refuses SKIP_DIRS as the server does.
 Rule: the app groups a page in <area>/<repo>/.sync/ under <area>/<repo>, as it groups the code root's mirrored <org>/<repo>/sync/.
 Rejected: serving .agents too (agent state, not for the reader); a config list of served dot folders (one fixed name is enough).
@@ -64,8 +63,8 @@ Status: accepted
 
 ## 2026-11-16 - A page records the agent sessions that wrote it, and the export names them
 Why: a comment export pasted into a new session lost the conversation behind the page, so the new agent answered without it.
-Rule: agent-pages new writes <meta name="agent-pages-session" content="<ids>"> from --session, else $AGENT_PAGES_SESSION, else $PI_SESSION_ID; ids are space-separated, oldest first.
-Rule: an agent revising the page from another session appends its id with agent-pages session <path> --add; the export prints "Written in agent sessions: ..." under the file path.
+Rule: tidemark new writes <meta name="tidemark-session" content="<ids>"> from --session, else $TIDEMARK_SESSION, else $PI_SESSION_ID; ids are space-separated, oldest first.
+Rule: an agent revising the page from another session appends its id with tidemark session <path> --add; the export prints "Written in agent sessions: ..." under the file path.
 Rule: existing pages get no backfill; the line appears once a session creates or revises them.
 Rejected: only the creating session (a revising session holds context too); a server-side index of pages to sessions (the id has to travel with the file and the export).
 Source: chat with Sylvain, 2026-11-16.
@@ -75,7 +74,7 @@ Status: accepted
 Why: comments stayed in the browser of the device that wrote them, so a review could not continue on another machine.
 Rule: the server adds review-sync.js to every page it serves and stores its state in <lessons_dir>/_data/review/pages/; a data-doc-id used by two pages is refused and logged.
 Rule: the merge records deletions, so a comment deleted on one device does not come back from another.
-Rule: agent-pages open opens the server's copy once it serves the current file (15 s wait), else the file.
+Rule: tidemark open opens the server's copy once it serves the current file (15 s wait), else the file.
 Rule: comments already stored in a browser from file:// pages are left there; no import or migration.
 Rejected: sync code inside report.js (the public template must work as a plain file); keys by path (a move loses the comments); syncing only the app's Reports view (open shows pages outside it).
 Source: chat with Sylvain, 2026-11-15.
@@ -111,7 +110,7 @@ Rejected: the names lesson-library, readback, folio and margin.
 Source: report comment exports on 2026-11-10_tutor-library-review.html and 2026-11-11_page-kit-project.html; chat with Sylvain, 2026-11-12.
 Status: accepted
 
-## 2026-11-11 - agent-pages is one project: report template, themes, config, CLI, server with the library app, page and tutor skills, figure backends
+## 2026-11-11 - Tidemark is one project: report template, themes, config, CLI, server with the library app, page and tutor skills, figure backends
 Why: the pieces depend on each other but lived in four places (template in ~/Documents without git, CLI and report-web in dotfiles, skills in dotfiles, the app here), and Suhyung should be able to use and improve all of them.
 Rule: machine values (base URL, roots, theme, Vim default on, figure backend tex-fig, matplotlib or none) live in a user config file, never in the repo; tex-fig stays its own repo, used only when the config picks it.
 Rule: the first version moves everything at once, including the server merge that retires report-web.
@@ -132,11 +131,11 @@ Rejected: Funnel or any public port.
 Source: report comment export on 2026-11-10_tutor-library-review.html.
 Status: accepted
 
-## 2026-11-11 - The default icon is the app's logo mark, three lines of text on a Basenord tile, one SVG rendered for tabs, iOS and the library app
-Why: the mark in the app's sidebar reads better at tab size than the page-with-a-comment drawing it replaced on 2026-11-12, and the tab now matches the app.
+## 2026-11-30 - The default icon is the Tidemark logo, a wavy tide line over two lines of text on a Basenord tile, one SVG rendered for tabs, iOS and the library app
+Why: the tide line names the tool and the text lines say it is about pages; at 16 px it still reads as a wave over text, and the sidebar mark is the same drawing.
 Rule: template/icon/icon.svg is the only source; template/icon/build.py renders every size.
-Rejected: a page with a comment in its margin (too busy at 16 px), a highlighted line, a proofreading caret, a round-trip arrow, a bookmark ribbon.
-Source: chat with Sylvain, 2026-11-11 and 2026-11-12.
+Rejected: a shore line with a tidemark across the tile (breaks the tile's shape), two stacked waves (reads as water, not pages), three plain text lines (the mark before the rename), a page with a comment in its margin (too busy at 16 px), a highlighted line, a proofreading caret, a round-trip arrow, a bookmark ribbon.
+Source: chat with Sylvain, 2026-11-11, 2026-11-12 and 2026-11-30.
 Status: accepted
 
 ## 2026-11-11 - A page title names the subject in eight words at most; the finding goes in the lede
@@ -153,16 +152,18 @@ Rejected: keeping the copies in agent-setup (done only while this repo was priva
 Source: chat with Sylvain, 2026-11-11 and 2026-11-18 (PERSO-299).
 Status: accepted
 
-## 2026-11-11 - The project is named agent-pages, the app Agent Pages: one tool for the HTML pages an agent writes for a person to read and comment on
-Why: a report and a lesson are two kinds of the same page, and the library app shows both, so one name covers the tool, the CLI, the skill and the app.
-Rule: distribution and command agent-pages, package agent_pages, config ~/.config/agent-pages/config.toml (AGENT_PAGES_CONFIG), skill agent-pages next to tutor, app name Agent Pages; localStorage keys, API routes, served paths and file formats keep their names.
-Rejected: keeping the name pages.
-Source: chat with Sylvain, 2026-11-11.
+## 2026-11-30 - The project is named Tidemark: one tool for the HTML pages an agent writes for a person to read and comment on
+Why: a report and a lesson are two kinds of the same page, and the library app shows both, so one name covers the tool, the CLI, the skill and the app; Sylvain wanted a name of its own, and the line a tide leaves reads as the mark a reader leaves on an agent's page.
+Rule: distribution, command and package tidemark, config ~/.config/tidemark/config.toml (TIDEMARK_CONFIG), variables TIDEMARK_SESSION and TIDEMARK_FIG_OUT, page meta names tidemark-session and tidemark-kind, skill tidemark next to tutor, app name Tidemark; other products using the name are accepted.
+Rule: the former name agent-pages keeps working: the agent-pages command as an alias, the AGENT_PAGES_ variables, ~/.config/agent-pages/config.toml while ~/.config/tidemark/ has none, and the agent-pages-session and agent-pages-kind meta names, which a page loses when its line is rewritten.
+Rule: names no person sees keep the former name: the service worker's caches and messages (renaming them would drop every saved page), localStorage keys, API routes and served paths.
+Rejected: keeping the names pages (until 2026-11-11) and agent-pages (until 2026-11-30); Navette.
+Source: chat with Sylvain, 2026-11-11; comment export of .sync/2026-11-30_agent-pages-product.html and chat, 2026-11-30.
 Status: accepted
 
 ## 2026-11-11 - A page carries the lesson tag by a marker line in its head, wherever it lives
 Why: many pages written outside the tutor skill teach a concept and belong with the lessons, and a marker inside the file travels with it through moves and Syncthing.
-Rule: `<meta name="agent-pages-kind" content="lesson">` makes a page under the server's roots an in-place lesson; absent or any other value, it is a report.
+Rule: `<meta name="tidemark-kind" content="lesson">` makes a page under the server's roots an in-place lesson; absent or any other value, it is a report.
 Rule: an in-place lesson has the slug page-<first 12 hex of the SHA-1 of its server URL>, and its status, projects, tags, topic, summary and title override live in <lessons_dir>/_data/items.json under the page's data-doc-id (else its URL), never in the page file (2026-11-22: the older URL-keyed pages.json is migrated once by agent-pages migrate-items).
 Rule: the line is the page's lesson tag: adding or removing the tag lesson in the app writes or removes it (PATCH /api/items); pages in the lessons folder and tutor lessons keep their lesson tag.
 Rejected: moving pages into the lessons folder (links into repos break, the page leaves its work); guessing the kind from headings (wrong both ways, the eyebrows are free text).
@@ -234,7 +235,7 @@ Status: accepted
 ## 2026-11-26 - A page belongs to the project whose folders hold it, the folders named in the vault note
 Why: a project's page listed only the pages linked by hand, so the 27 pages in the OCDI repo's .sync showed under the tum/ocdi folder and one lesson under the project.
 Rule: a project's folders are its note's `repo:` and the paths under `pages:`; a page under one of them, or under a folder a symlink directly inside one points to (a repo's .sync and .agents), belongs to that project, the deepest folder winning.
-Rule: projects set by hand in the app (an entry with `projects` in items.json) replace the folder's, so unlinking a page keeps it out; `agent-pages lesson new` guesses by the same folders.
+Rule: projects set by hand in the app (an entry with `projects` in items.json) replace the folder's, so unlinking a page keeps it out; `tidemark lesson new` guesses by the same folders.
 Rejected: a `[projects]` table in config.toml (a project described in two places, against the vault as the source of truth for projects).
 Source: chat with Sylvain, 2026-11-26.
 Status: accepted

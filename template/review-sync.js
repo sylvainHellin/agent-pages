@@ -206,7 +206,7 @@
   function page(o) {
     var k = pageKey(), api = o.api || '/api/', path = o.path;
     if (o.shared && o.shared.length) {
-      console.warn('agent-pages: comments on this page stay on this device: its data-doc-id "' + k +
+      console.warn('tidemark: comments on this page stay on this device: its data-doc-id "' + k +
         '" is also used by ' + o.shared.join(', ') + '; give each page its own id');
       return;
     }

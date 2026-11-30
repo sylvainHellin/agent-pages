@@ -1,13 +1,13 @@
 """Point existing pages at the repo template instead of an old template folder.
 
-    uv run --project <repo> python scripts/migrate_template_links.py --dry-run --list /var/tmp/agent-pages-migration/list.txt
-    uv run --project <repo> python scripts/migrate_template_links.py --backup /var/tmp/agent-pages-migration/backup
+    uv run --project <repo> python scripts/migrate_template_links.py --dry-run --list /var/tmp/tidemark-migration/list.txt
+    uv run --project <repo> python scripts/migrate_template_links.py --backup /var/tmp/tidemark-migration/backup
 
 Rewrites in every .html/.htm page under the roots (default: the config's roots):
   file://<old template folder>/<file>   ->  file://<repo>/template/<file>   (report.css, report.js, favicon.png, ...)
   ../_assets/theme-tum.css              ->  ../_assets/themes/tum.css       (lesson pages)
 The old folders default to ~/Documents/perso/03-resources/templates/report-html (the template before it moved
-into the repo) and ~/code/side-projects/pages/template (the repo before its rename to agent-pages); --old,
+into the repo) and ~/code/side-projects/pages/template (the repo before its rename to tidemark); --old,
 repeatable, replaces them.
 Folders that hold no pages of their own (node_modules, dist, build, .git, sync version folders ...) and the
 old template folders themselves are skipped, as are symlinked files and folders.
@@ -22,7 +22,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from agent_pages import TEMPLATE_DIR, config
+from tidemark import TEMPLATE_DIR, config
 
 SKIP_DIRS = {
     ".git", ".hg", ".svn", ".stversions", ".stfolder", ".Trash", ".cache", ".venv", "venv", "__pycache__",
@@ -117,7 +117,7 @@ def migrate(roots: list[Path], old_dir: Path | list[Path], new_dir: Path, dry_ru
                 continue
             if backup:
                 backup_file(p, backup)
-            tmp = p.with_name(f".{p.name}.agent-pages-migrate.tmp")
+            tmp = p.with_name(f".{p.name}.tidemark-migrate.tmp")
             tmp.write_text(new, encoding="utf-8")
             shutil.copymode(p, tmp)
             os.replace(tmp, p)

@@ -1,4 +1,4 @@
-/* Lesson and revision jobs (src/agent_pages/server/jobs.py): one row per job with a status dot + word, Log, Stop / Cancel, Read. */
+/* Lesson and revision jobs (src/tidemark/server/jobs.py): one row per job with a status dot + word, Log, Stop / Cancel, Read. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRightIcon, SquareIcon, TerminalIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'

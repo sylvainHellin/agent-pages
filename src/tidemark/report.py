@@ -1,10 +1,10 @@
-"""agent-pages new | session | open | url | drain: create report pages, record the sessions that wrote them,
+"""tidemark new | session | open | url | drain: create report pages, record the sessions that wrote them,
 open them in the Mac browser, print their links.
 
 On the Mac, `open` runs macOS `open -g` directly, so the browser gets the tab without coming to the front.
 On another machine (a home server), `open` writes a JSON request into the queue folder of the config's
 [remote_open] table, which a file sync (Syncthing) carries to the Mac; there a LaunchAgent runs
-`agent-pages drain` when the folder changes, waits for the page itself to arrive, opens it and deletes the request.
+`tidemark drain` when the folder changes, waits for the page itself to arrive, opens it and deletes the request.
 Without [remote_open], `open` on Linux falls back to xdg-open.
 
 A page under the served roots opens from the server (its base_url link) once the server serves the current version,
@@ -46,13 +46,13 @@ PAGE_SUFFIXES = {".html", ".htm"}
 
 
 def die(msg: str, code: int = 1):
-    print(f"agent-pages: {msg}", file=sys.stderr)
+    print(f"tidemark: {msg}", file=sys.stderr)
     sys.exit(code)
 
 
 def state_dir() -> Path:
     base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state").expanduser()
-    return base / "agent-pages" / "open"
+    return base / "tidemark" / "open"
 
 
 def sha256(path: Path) -> str:
@@ -97,7 +97,7 @@ def cmd_new(cfg: Config, args) -> None:
     except FileExistsError:
         die(f"{dest} already exists; refusing to overwrite")
     if not IS_MAC and cfg.remote_open.synced and mac_path_for(cfg, dest.resolve()) is None:
-        print(f"agent-pages: warning: {dest} does not reach the Mac; {synced_hint(cfg)}", file=sys.stderr)
+        print(f"tidemark: warning: {dest} does not reach the Mac; {synced_hint(cfg)}", file=sys.stderr)
     print(dest)
 
 
@@ -114,7 +114,7 @@ def cmd_session(cfg: Config, args) -> None:
     if args.add is not None:
         session = args.add or current_session()
         if not session:
-            die("no session id: pass one to --add or set AGENT_PAGES_SESSION")
+            die("no session id: pass one to --add or set TIDEMARK_SESSION")
         revised = add_session(page, session)
         if revised == page and session not in page_sessions(page):
             die(f"{path}: no <meta charset> line to put the session after")
@@ -174,7 +174,7 @@ def served_url(cfg: Config, real: Path, fetch=None, wait: float = OPEN_WAIT_S, s
 
 def warn(notes: list[str]) -> None:
     for n in notes:
-        print(f"agent-pages: {n}", file=sys.stderr)
+        print(f"tidemark: {n}", file=sys.stderr)
 
 
 CSS_LINK = re.compile(r"<link\b[^>]*\bhref=[\"'][^\"']*report\.css[\"']", re.I)
@@ -262,7 +262,7 @@ class Drain:
             die("remote_open.queue is not set in the config, so there is no queue to drain")
         self.queue = ro.queue
         self.mac_home = ro.mac_home or Path.home()
-        self.log_path = ro.log or Path.home() / "Library/Logs/agent-pages-open.log"
+        self.log_path = ro.log or Path.home() / "Library/Logs/tidemark-open.log"
         self.state = state_dir()
 
     def log(self, msg: str) -> None:
@@ -452,6 +452,6 @@ def cmd_url(cfg: Config, args) -> None:
     except ValueError as e:
         die(str(e))
     if real.suffix.lower() not in PAGE_SUFFIXES:
-        print("agent-pages: warning: the server serves only pages and the files they link", file=sys.stderr)
+        print("tidemark: warning: the server serves only pages and the files they link", file=sys.stderr)
     warn(template_notes(real))
     print(url)
