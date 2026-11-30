@@ -12,6 +12,7 @@ into the repo), ~/code/side-projects/pages/template (the repo before its rename 
 ~/code/side-projects/agent-pages/template (before the rename to Tidemark); --old, repeatable, replaces them.
 Folders that hold no pages of their own (node_modules, dist, build, .git, sync version folders ...) and the
 old template folders themselves are skipped, as are symlinked files and folders.
+A rewritten page keeps its modification time, so it keeps its place and its status in the library lists.
 --backup copies each file it changes to <backup>/<absolute path> before writing it. Standard library only.
 """
 
@@ -121,9 +122,11 @@ def migrate(roots: list[Path], old_dir: Path | list[Path], new_dir: Path, dry_ru
                 continue
             if backup:
                 backup_file(p, backup)
+            st = p.stat()
             tmp = p.with_name(f".{p.name}.tidemark-migrate.tmp")
             tmp.write_text(new, encoding="utf-8")
             shutil.copymode(p, tmp)
+            os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))  # the page keeps its date in the lists
             os.replace(tmp, p)
     return changed
 

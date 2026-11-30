@@ -249,3 +249,10 @@ Rule: report.js numbers figures and questions, since the text column is a size c
 Rejected: a tinted callout panel (too loud on a long page); removing key figures from the template (old pages would lose their styling); stacking only on a phone.
 Source: review page 2026-11-28_page-design-review.html, Sylvain's answers of 2026-11-28.
 Status: accepted
+
+## 2026-11-30 - The link migration keeps each page's modification time
+Why: the library lists pages by file modification time, and a Sent page goes back to Open when its file is newer than the send; the migration of 2026-11-30 rewrote 142 pages, stamped them all with that day, flooded the Open list and reopened Sent pages.
+Rule: `scripts/migrate_template_links.py` restores the original access and modification time on every page it rewrites, as the server does for its own page writes.
+Rejected: leaving the dates and repairing the statuses afterwards (the list order is lost too).
+Source: Sylvain's choice in the Amp artifact "Tidemark page cleanup", 2026-11-30.
+Status: accepted

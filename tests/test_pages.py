@@ -343,6 +343,13 @@ class Migration(unittest.TestCase):
         self.assertEqual({p: n for p, n, _ in changed}[page], 2)
         self.assertEqual(page.read_text(), '<meta name="tidemark-kind" content="lesson">\n<meta name="tidemark-session" content="a">\n')
 
+    def test_rewrite_keeps_the_modification_time(self):
+        past = 1_700_000_000_123_456_789  # 2023-11-14, with nanoseconds
+        os.utime(self.page, ns=(past, past))
+        migrate.migrate([self.root], self.old, TEMPLATE_DIR, dry_run=False, backup=None)
+        self.assertIn(f'href="{TEMPLATE_DIR.as_uri()}/report.css"', self.page.read_text())
+        self.assertEqual(self.page.stat().st_mtime_ns, past)  # the page keeps its date in the lists
+
 
 if __name__ == "__main__":
     unittest.main()
