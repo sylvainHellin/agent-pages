@@ -1520,6 +1520,9 @@
     function sig(a) {
       var s = [(a && a.choice) || [], ((a && a.text) || '').trim(), ((a && a.note) || '').trim()];
       if (a && a.other && a.other.trim()) s.push(a.other.trim()); // only when set, so rounds exported before "Other" still match
+      if (a && a.added && a.added.length) s.push(['added'].concat(a.added)); // the same for own options and option comments
+      var on = optNoteKeys(a).sort();
+      if (on.length) s.push(['optNotes'].concat(on.map(function (v) { return [v, String(a.optNotes[v]).trim()]; })));
       return JSON.stringify(s);
     }
     function snapshot() {
@@ -2021,8 +2024,14 @@
     function answeredCount() {
       return questions.filter(function (q) { return isAnswered(answers[q.id]); }).length;
     }
-    /* A saved answer is anything Clear all would delete: a choice, a text or a note. */
-    function hasContent(a) { return !!(isAnswered(a) || (a && a.note && a.note.trim())); }
+    /* A saved answer is anything Clear all would delete: a choice, a text, a note, an own option or a comment on an option. */
+    function hasContent(a) {
+      return !!(isAnswered(a) || (a && ((a.note && a.note.trim()) || (a.added && a.added.length) || optNoteKeys(a).length)));
+    }
+    function optNoteKeys(a) {
+      var o = a && a.optNotes;
+      return o && typeof o === 'object' ? Object.keys(o).filter(function (v) { return String(o[v] || '').trim(); }) : [];
+    }
     function onPage(id) { return questions.some(function (q) { return q.id === id; }); }
     function savedAnswers() { return Object.keys(answers).filter(function (id) { return hasContent(answers[id]); }); }
     function respondedCount() { return questions.filter(function (q) { return hasContent(answers[q.id]); }).length; }
@@ -2046,6 +2055,9 @@
           else (a.choice || []).forEach(function (v) { li.appendChild(el('p', 'choice', q.plain(v))); });
           if (q.type !== 'text' && a.other && a.other.trim()) li.appendChild(el('p', 'choice', 'Other: ' + norm(a.other)));
           if (q.type !== 'text' && a.note && a.note.trim()) li.appendChild(el('p', 'body note', a.note.trim()));
+          if (q.type !== 'text') q.notedOptions(a).forEach(function (v) {
+            li.appendChild(el('p', 'body note', 'On ' + q.plain(v) + ': ' + norm(a.optNotes[v])));
+          });
         }
         li.setAttribute('data-q', q.id);
         li.title = 'Show question ' + q.num + ' in the page';
@@ -2208,7 +2220,16 @@
           (a.choice || []).forEach(function (v) { out.push('- ' + q.label(v)); });
           if (a.other && a.other.trim()) out.push('- Other: ' + norm(a.other));
         } else out.push('Selected: ' + (a.choice && a.choice.length ? q.label(a.choice[0]) : 'Other: ' + norm(a.other)));
+        if (q.type !== 'text') {
+          var unchosen = (a.added || []).filter(function (v) { return !a.choice || a.choice.indexOf(v) === -1; });
+          if (unchosen.length) out.push('', 'Own options not chosen: ' + unchosen.join(', '));
+        }
         if (q.type !== 'text' && a.note && a.note.trim()) out.push('', 'Note: ' + lines(a.note));
+        var noted = q.type !== 'text' ? q.notedOptions(a) : [];
+        if (noted.length) {
+          out.push('', 'Comments on options:');
+          noted.forEach(function (v) { out.push('- ' + q.label(v) + ': ' + norm(a.optNotes[v])); });
+        }
         out.push('');
       });
       return out.join('\n').replace(/\n+$/, '\n');
@@ -2714,36 +2735,146 @@
       var chip = el('span', 'badge');
       meta.appendChild(chip);
       box.insertBefore(meta, box.firstChild);
-      var inputs = [], ta = null, note = null, other = null, otherBox = null, labels = {};
-      q.label = function (v) { return labels[v] && labels[v] !== v ? labels[v] + ' [' + v + ']' : v; };
-      q.plain = function (v) { return labels[v] || v; };
+      var inputs = [], ta = null, note = null, other = null, otherBox = null, oli = null, addOwnBtn = null, labels = {};
+      var rows = {}, added = [];
+      q.label = function (v) {
+        return (labels[v] && labels[v] !== v ? labels[v] + ' [' + v + ']' : v) + (added.indexOf(v) !== -1 ? ' (own option)' : '');
+      };
+      q.plain = function (v) { return (labels[v] || v) + (added.indexOf(v) !== -1 ? ' (own option)' : ''); };
+      q.values = function () { return inputs.map(function (i) { return i.value; }); };
+      /* The options of answer a with a comment, in list order; a comment on an option no longer on the card comes last. */
+      q.notedOptions = function (a) {
+        var keys = optNoteKeys(a), vals = q.values();
+        return vals.filter(function (v) { return keys.indexOf(v) !== -1; })
+          .concat(keys.filter(function (v) { return vals.indexOf(v) === -1; }));
+      };
+      function makeInput(value) {
+        var inp = el('input');
+        inp.type = type === 'multi' ? 'checkbox' : 'radio';
+        inp.name = 'bnq-' + id;
+        inp.value = value;
+        inp.addEventListener('change', function () { showOther(); storeOne(); });
+        return inp;
+      }
+      /* Each option row, preset or own, gets a Comment button; its box is made on first use, so a card without
+         comments carries no extra fields. */
+      function optRow(li, value, inp) {
+        li.classList.add('q-opt');
+        var b = ui(el('button', 'q-opt-btn'));
+        b.type = 'button';
+        b.innerHTML = ICON.comment;
+        /* title, not aria-label, names it: a label lookup for the option must find the option alone */
+        b.title = 'Comment on ' + labels[value];
+        b.setAttribute('aria-expanded', 'false');
+        li.insertBefore(b, li.querySelector(':scope > label').nextSibling);
+        rows[value] = { li: li, inp: inp, btn: b, box: null };
+        b.addEventListener('click', function () {
+          var r = rows[value];
+          if (r.box && !r.box.hidden && !r.box.value.trim()) { showOptNote(value, false); return; }
+          showOptNote(value, true);
+          r.box.focus();
+        });
+      }
+      function showOptNote(value, on) {
+        var r = rows[value];
+        if (!r.box) {
+          if (!on) return;
+          r.box = ui(el('textarea', 'q-opt-note'));
+          r.box.rows = 1;
+          r.box.placeholder = 'Comment on this option';
+          r.box.title = 'Comment on ' + labels[value];
+          r.li.appendChild(r.box);
+          attachBox(r.box);
+          r.box.addEventListener('input', function () { r.btn.classList.toggle('has-note', !!r.box.value.trim()); storeOne(); });
+        }
+        r.box.hidden = !on;
+        r.btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+        r.btn.classList.toggle('has-note', !!r.box.value.trim());
+      }
+      /* An own option: Other's text moved into the list, with its own row, choice, comment and Remove.
+         Text matching an option already there (value or label, any case) chooses that one instead. */
+      function findOption(text) {
+        var t = norm(text).toLowerCase(), hit = null;
+        q.values().forEach(function (v) {
+          var l = (labels[v] || '').toLowerCase();
+          if (!hit && (v.toLowerCase() === t || l === t || l.replace(/\s*\(recommended\)\s*/, ' ').trim() === t)) hit = v;
+        });
+        return hit;
+      }
+      function addOwn(text) {
+        var value = norm(text);
+        if (!value) return null;
+        var hit = findOption(value);
+        if (hit) return hit;
+        labels[value] = value;
+        added.push(value);
+        var li = ui(el('li', 'q-added')), label = el('label'), inp = makeInput(value);
+        label.appendChild(inp); label.appendChild(el('span', '', value));
+        li.appendChild(label);
+        if (oli) opts.insertBefore(li, oli); else opts.appendChild(li);
+        inputs.push(inp);
+        optRow(li, value, inp);
+        var rm = ui(el('button', 'q-opt-btn q-rm'));
+        rm.type = 'button';
+        rm.innerHTML = ICON.close;
+        rm.title = 'Remove ' + value;
+        rm.addEventListener('click', function () { removeOwn(value); storeOne(); });
+        li.insertBefore(rm, rows[value].btn.nextSibling);
+        return value;
+      }
+      function removeOwn(value) {
+        var r = rows[value];
+        if (!r) return;
+        r.li.parentNode.removeChild(r.li);
+        inputs.splice(inputs.indexOf(r.inp), 1);
+        added.splice(added.indexOf(value), 1);
+        delete rows[value]; delete labels[value];
+      }
+      function commitOther() {
+        var v = addOwn(otherBox.value);
+        if (!v) return;
+        rows[v].inp.checked = true;
+        other.checked = false;
+        otherBox.value = '';
+        showOther(); storeOne();
+        rows[v].inp.focus();
+      }
       if (type !== 'text') {
         [].slice.call(opts.children).forEach(function (li) {
           var value = li.getAttribute('data-value') || norm(li.textContent);
           markRecommended(li);
           labels[value] = norm(li.textContent);
-          var inp = el('input');
-          inp.type = type === 'multi' ? 'checkbox' : 'radio';
-          inp.name = 'bnq-' + id;
-          inp.value = value;
+          var inp = makeInput(value);
           var label = el('label'), span = el('span');
           while (li.firstChild) span.appendChild(li.firstChild);
           label.appendChild(inp); label.appendChild(span);
           li.appendChild(label);
           inputs.push(inp);
+          optRow(li, value, inp);
         });
-        /* "Other": the reader's own option, a short box shown while it is chosen; data-other="false" leaves it out. */
+        /* "Other": the reader's own option, a short box shown while it is chosen; Add to list (or Enter) moves its
+           text into the list as an own option and frees Other for the next one. data-other="false" leaves it out. */
         if (box.getAttribute('data-other') !== 'false') {
-          var oli = ui(el('li', 'q-other')), olabel = el('label');
+          oli = ui(el('li', 'q-other'));
+          var olabel = el('label');
           other = el('input');
           other.type = type === 'multi' ? 'checkbox' : 'radio';
           other.name = 'bnq-' + id;
           olabel.appendChild(other); olabel.appendChild(el('span', '', 'Other'));
           otherBox = el('textarea', 'q-other-text');
           otherBox.rows = 1;
-          otherBox.placeholder = 'Your own option';
+          otherBox.placeholder = 'Your own option, Enter adds it to the list';
           otherBox.setAttribute('aria-label', 'Your own option');
-          oli.appendChild(olabel); oli.appendChild(otherBox);
+          addOwnBtn = el('button', 'anno-btn q-add', 'Add to list');
+          addOwnBtn.type = 'button';
+          addOwnBtn.addEventListener('click', commitOther);
+          otherBox.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing) {
+              e.preventDefault(); e.stopImmediatePropagation();
+              commitOther();
+            }
+          });
+          oli.appendChild(olabel); oli.appendChild(otherBox); oli.appendChild(addOwnBtn);
           opts.appendChild(oli);
         }
         note = ui(el('textarea', 'q-note'));
@@ -2759,8 +2890,8 @@
       }
       /* Vim keys as in the comment box; the mode line shows only while its box has focus.
          Cmd+Enter, or Esc in normal mode (or with Vim keys off), leaves the box so the single keys work again. */
-      [ta, otherBox, note].forEach(function (t) {
-        if (!t) return;
+      [ta, otherBox, note].forEach(function (t) { if (t) attachBox(t); });
+      function attachBox(t) {
         var foot = ui(el('div', 'anno-foot q-foot')), ind = el('span', 'vim-mode');
         foot.appendChild(ind); foot.appendChild(el('span', 'hint', 'Cmd+Enter done'));
         t.parentNode.insertBefore(foot, t.nextSibling);
@@ -2772,7 +2903,7 @@
             v.normal(); t.blur();
           }
         });
-      });
+      }
       function state() {
         var done = isAnswered(answers[id]);
         box.classList.toggle('answered', !!done);
@@ -2785,27 +2916,41 @@
         else {
           a.choice = inputs.filter(function (i) { return i.checked; }).map(function (i) { return i.value; });
           if (other && other.checked) a.other = otherBox.value;
+          if (added.length) a.added = added.slice();
+          var on = {};
+          Object.keys(rows).forEach(function (v) { var b = rows[v].box; if (b && b.value.trim()) on[v] = b.value; });
+          if (Object.keys(on).length) a.optNotes = on;
           a.note = note ? note.value : '';
         }
-        if (!isAnswered(a) && !(a.note && a.note.trim())) delete answers[id]; else answers[id] = a;
+        if (!hasContent(a)) delete answers[id]; else answers[id] = a;
         saveAnswers(); state(); renderPanel();
       }
-      function showOther() { if (other) otherBox.hidden = !other.checked; }
+      function showOther() {
+        if (!other) return;
+        otherBox.hidden = addOwnBtn.hidden = !other.checked;
+      }
       q.load = function () {
         var a = answers[id] || {};
         if (ta) ta.value = a.text || '';
+        added.slice().forEach(removeOwn);
+        (a.added || []).forEach(addOwn);
         inputs.forEach(function (i) { i.checked = !!(a.choice && a.choice.indexOf(i.value) !== -1); });
         if (other) { other.checked = typeof a.other === 'string'; otherBox.value = a.other || ''; }
+        Object.keys(rows).forEach(function (v) {
+          var r = rows[v], t = (a.optNotes && a.optNotes[v]) || '';
+          if (!t && (!r.box || document.activeElement === r.box)) return;
+          if (t) showOptNote(v, true);
+          r.box.value = t;
+          showOptNote(v, !!t);
+        });
         if (note) note.value = a.note || '';
         showOther();
         state();
       };
-      inputs.concat(other ? [other] : []).forEach(function (i) {
-        i.addEventListener('change', function () {
-          showOther();
-          if (i === other && other.checked) otherBox.focus();
-          storeOne();
-        });
+      if (other) other.addEventListener('change', function () {
+        showOther();
+        if (other.checked) otherBox.focus();
+        storeOne();
       });
       [ta, otherBox, note].forEach(function (t) { if (t) t.addEventListener('input', storeOne); });
       q.load();

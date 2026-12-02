@@ -1,5 +1,16 @@
 # Decision log
 
+## 2026-12-02 - Choice cards take the reader's own options into the list and a comment on any option
+Why: Sylvain wants question cards to work like Amp's question UI and to answer with more than one option of his own, or say why one option is wrong, without writing it all into the card's note.
+Rule: Other stays as it is (Amp's question dialog has the same options plus Other with free text); Add to list beside its box, or Enter, moves the text into the list as an own option, chosen at once, a dashed row with Remove, and frees Other for the next one.
+Rule: text matching an option already there (value or label, any case, "(recommended)" ignored) chooses that option instead of adding it twice.
+Rule: every option row, preset or own, has a Comment button whose box is made on first use; comments live in the answer as `optNotes: {value: text}`, own options as `added: [text]`, and both count as saved content but not as an answer.
+Rule: the export marks a chosen own option `(own option)`, lists unchosen ones as `Own options not chosen: ...` and the comments under `Comments on options:` after the note; the review-round signature adds both only when set, so rounds exported before them still match.
+Rule: the Comment and Remove buttons are named by `title`, not `aria-label`, so a label lookup for an option finds the option alone.
+Rejected: a second free-text field per card (the note already is one); comment boxes on every row from the start (a card would carry three times the fields, and `data-other="false"` cards would gain boxes); Enter keeping its line break in the Other box (Shift+Enter does that now).
+Source: Sylvain's request through Jean-Claude, 2026-12-02.
+Status: accepted
+
 ## 2026-12-02 - Items with data-item-id get Read and Archive, a state synced with the comments that survives page revisions
 Why: Sylvain's news radar is one page an agent rewrites every morning; section folds reset whenever the content changes, so what he had read or dealt with came back every day.
 Rule: an element with `data-item-id` gets Read (folds it to its title line: `.item-title`, else its first heading, else its first element) and Archive (hides it, Undo in a toast, a Show archived button after the last item).
