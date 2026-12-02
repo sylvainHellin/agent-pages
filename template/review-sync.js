@@ -50,7 +50,7 @@
   function base(k) { try { return JSON.parse(meta(k).sig || 'null'); } catch (e) { return null; } }
   function empty(d) { return !Object.keys(d).length; }
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
-  function answered(a) { return !!a && ((a.choice && a.choice.length) || (a.text && String(a.text).trim())); }
+  function answered(a) { return !!a && ((a.choice && a.choice.length) || (a.text && String(a.text).trim()) || (a.other && String(a.other).trim())); }
 
   /* One item (a comment by id, an answer by question) seen by the base, the server and this device:
      gone from either side after the last sync = deleted there; changed on one side only = that side;

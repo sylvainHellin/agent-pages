@@ -115,6 +115,13 @@ test('merge: answers and notes follow the same rules', () => {
   assert.equal(out.notes, 'base and more')
 })
 
+test('merge: an own "Other" option counts as an answer against a note alone', () => {
+  const { win } = browser()
+  const srv = { answers: { q1: { choice: [], other: 'my own option' } } }
+  const loc = { answers: { q1: { choice: [], note: 'only a note' } } }
+  assert.equal(plain(win.TutorSync.merge(srv, loc, null)).answers.q1.other, 'my own option')
+})
+
 test('merge: without a base nothing counts as deleted', () => {
   const { win } = browser()
   const out = plain(win.TutorSync.merge({ c: [c('a')] }, { c: [c('b')] }, null))

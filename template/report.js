@@ -1516,7 +1516,11 @@
     var RKEY = KEY + ':round', PKEY = KEY + ':prev';
     var round = load(RKEY, null), swept = null;
     if (!round || typeof round !== 'object') round = {};
-    function sig(a) { return JSON.stringify([(a && a.choice) || [], ((a && a.text) || '').trim(), ((a && a.note) || '').trim()]); }
+    function sig(a) {
+      var s = [(a && a.choice) || [], ((a && a.text) || '').trim(), ((a && a.note) || '').trim()];
+      if (a && a.other && a.other.trim()) s.push(a.other.trim()); // only when set, so rounds exported before "Other" still match
+      return JSON.stringify(s);
+    }
     function snapshot() {
       var s = { c: {}, a: {}, n: notes.trim() };
       store.forEach(function (c) { s.c[c.id] = c.body || ''; });
@@ -1566,7 +1570,7 @@
 
     function save() { put(KEY, store.length ? store : null); }
     function saveAnswers() { put(AKEY, Object.keys(answers).length ? answers : null); }
-    function isAnswered(a) { return !!a && ((a.choice && a.choice.length) || (a.text && a.text.trim())); }
+    function isAnswered(a) { return !!a && ((a.choice && a.choice.length) || (a.text && a.text.trim()) || (a.other && a.other.trim())); }
     function byId(id) {
       for (var i = 0; i < store.length; i++) { if (store[i].id === id) return store[i]; }
       return null;
@@ -2039,6 +2043,7 @@
           li.appendChild(el('p', 'quote', clip(q.text, 140)));
           if (q.type === 'text') li.appendChild(el('p', 'body', a.text.trim()));
           else (a.choice || []).forEach(function (v) { li.appendChild(el('p', 'choice', q.plain(v))); });
+          if (q.type !== 'text' && a.other && a.other.trim()) li.appendChild(el('p', 'choice', 'Other: ' + norm(a.other)));
           if (q.type !== 'text' && a.note && a.note.trim()) li.appendChild(el('p', 'body note', a.note.trim()));
         }
         li.setAttribute('data-q', q.id);
@@ -2199,8 +2204,9 @@
         else if (!isAnswered(a)) out.push('No choice.');
         else if (q.type === 'multi') {
           out.push('Selected:');
-          a.choice.forEach(function (v) { out.push('- ' + q.label(v)); });
-        } else out.push('Selected: ' + q.label(a.choice[0]));
+          (a.choice || []).forEach(function (v) { out.push('- ' + q.label(v)); });
+          if (a.other && a.other.trim()) out.push('- Other: ' + norm(a.other));
+        } else out.push('Selected: ' + (a.choice && a.choice.length ? q.label(a.choice[0]) : 'Other: ' + norm(a.other)));
         if (q.type !== 'text' && a.note && a.note.trim()) out.push('', 'Note: ' + lines(a.note));
         out.push('');
       });
@@ -2591,6 +2597,22 @@
       } else if (k === 'Escape' && e.target === notesTa) openDrawer(false);
     });
 
+    /* The recommended option: its first "(recommended)" goes into a marker in the accent colour (the text stays as
+       written, so the revision hash does not change); data-recommended on an option without it adds the marker. */
+    function markRecommended(li) {
+      var walk = document.createTreeWalker(li, NodeFilter.SHOW_TEXT), t, m;
+      while ((t = walk.nextNode()) && !(m = /\(recommended\)/i.exec(t.nodeValue))) {}
+      if (t) {
+        var tag = el('span', 'q-rec-tag'), rest = t.splitText(m.index);
+        rest.splitText(m[0].length);
+        rest.parentNode.insertBefore(tag, rest);
+        tag.appendChild(rest);
+      } else if (li.hasAttribute('data-recommended') && li.getAttribute('data-recommended') !== 'false') {
+        li.appendChild(ui(el('span', 'q-rec-tag', ' (recommended)')));
+      } else return;
+      li.classList.add('q-rec');
+    }
+
     /* ---------- Questions: div.question[data-id][data-type=single|multi|text] with .q-text and a <ul> of options ---------- */
     [].slice.call(main.querySelectorAll('.question')).forEach(function (box, qi) {
       var type = box.getAttribute('data-type') || 'single';
@@ -2607,12 +2629,13 @@
       var chip = el('span', 'badge');
       meta.appendChild(chip);
       box.insertBefore(meta, box.firstChild);
-      var inputs = [], ta = null, note = null, labels = {};
+      var inputs = [], ta = null, note = null, other = null, otherBox = null, labels = {};
       q.label = function (v) { return labels[v] && labels[v] !== v ? labels[v] + ' [' + v + ']' : v; };
       q.plain = function (v) { return labels[v] || v; };
       if (type !== 'text') {
         [].slice.call(opts.children).forEach(function (li) {
           var value = li.getAttribute('data-value') || norm(li.textContent);
+          markRecommended(li);
           labels[value] = norm(li.textContent);
           var inp = el('input');
           inp.type = type === 'multi' ? 'checkbox' : 'radio';
@@ -2624,6 +2647,20 @@
           li.appendChild(label);
           inputs.push(inp);
         });
+        /* "Other": the reader's own option, a short box shown while it is chosen; data-other="false" leaves it out. */
+        if (box.getAttribute('data-other') !== 'false') {
+          var oli = ui(el('li', 'q-other')), olabel = el('label');
+          other = el('input');
+          other.type = type === 'multi' ? 'checkbox' : 'radio';
+          other.name = 'bnq-' + id;
+          olabel.appendChild(other); olabel.appendChild(el('span', '', 'Other'));
+          otherBox = el('textarea', 'q-other-text');
+          otherBox.rows = 1;
+          otherBox.placeholder = 'Your own option';
+          otherBox.setAttribute('aria-label', 'Your own option');
+          oli.appendChild(olabel); oli.appendChild(otherBox);
+          opts.appendChild(oli);
+        }
         note = ui(el('textarea', 'q-note'));
         note.rows = 1;
         note.placeholder = 'Note (optional)';
@@ -2637,7 +2674,7 @@
       }
       /* Vim keys as in the comment box; the mode line shows only while its box has focus.
          Cmd+Enter, or Esc in normal mode (or with Vim keys off), leaves the box so the single keys work again. */
-      [ta, note].forEach(function (t) {
+      [ta, otherBox, note].forEach(function (t) {
         if (!t) return;
         var foot = ui(el('div', 'anno-foot q-foot')), ind = el('span', 'vim-mode');
         foot.appendChild(ind); foot.appendChild(el('span', 'hint', 'Cmd+Enter done'));
@@ -2662,20 +2699,30 @@
         if (ta) a.text = ta.value;
         else {
           a.choice = inputs.filter(function (i) { return i.checked; }).map(function (i) { return i.value; });
+          if (other && other.checked) a.other = otherBox.value;
           a.note = note ? note.value : '';
         }
         if (!isAnswered(a) && !(a.note && a.note.trim())) delete answers[id]; else answers[id] = a;
         saveAnswers(); state(); renderPanel();
       }
+      function showOther() { if (other) otherBox.hidden = !other.checked; }
       q.load = function () {
         var a = answers[id] || {};
         if (ta) ta.value = a.text || '';
         inputs.forEach(function (i) { i.checked = !!(a.choice && a.choice.indexOf(i.value) !== -1); });
+        if (other) { other.checked = typeof a.other === 'string'; otherBox.value = a.other || ''; }
         if (note) note.value = a.note || '';
+        showOther();
         state();
       };
-      inputs.forEach(function (i) { i.addEventListener('change', storeOne); });
-      [ta, note].forEach(function (t) { if (t) t.addEventListener('input', storeOne); });
+      inputs.concat(other ? [other] : []).forEach(function (i) {
+        i.addEventListener('change', function () {
+          showOther();
+          if (i === other && other.checked) otherBox.focus();
+          storeOne();
+        });
+      });
+      [ta, otherBox, note].forEach(function (t) { if (t) t.addEventListener('input', storeOne); });
       q.load();
       questions.push(q);
     });

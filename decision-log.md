@@ -1,5 +1,14 @@
 # Decision log
 
+## 2026-12-02 - Choice cards offer Other with the reader's own option, and the recommended option shows in the accent colour
+Why: Sylvain wants to answer outside a card's list without writing it into the note, and to see the recommended option at a glance.
+Rule: every single and multi card ends its list with Other; choosing it shows a short box, saved as the answer's `other` field next to `choice`, and the export reports it as `Other: <text>` (in a multi card, after the ticked options); an Other with text counts as answered, also in review-sync's merge.
+Rule: `data-other="false"` on a card leaves Other out.
+Rule: the first "(recommended)" in an option's text, or `data-recommended` on its `li`, shows as "(recommended)" in `--accent` with a 3px accent left edge on the row; the page text stays as written, so a page's revision hash does not change.
+Rejected: a fill or badge on the recommended row (too heavy beside the checked state's fill); a box-shadow edge (it replaced the keyboard focus ring); matching "(recommended)" only at the end of the option (existing pages also write "X (recommended): why").
+Source: Sylvain's request through Jean-Claude, 2026-12-02.
+Status: accepted
+
 ## 2026-11-30 - Start a new agent starts an Amp thread by default, on the home server's Amp runner in Sylvain's config
 Why: Sylvain is moving his agents from pi and Paseo to Amp, and a send with no open session still started a Paseo agent.
 Rule: `[harness] new_agent` picks the harness of Start a new agent, `amp` by default; `paseo` keeps the former route.

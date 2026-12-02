@@ -545,6 +545,14 @@ mark.bn-hit.current { background: var(--hit-current); color: var(--hit-current-i
   0%, 35% { box-shadow: 0 0 0 3px var(--pumpkin); background: var(--accent-bg); }
   100% { box-shadow: 0 0 0 3px transparent; }
 }
+/* The recommended option: its "(recommended)" in the accent colour and a thin accent edge on its row. */
+.question li .q-rec-tag { color: var(--accent); font-weight: 600; }
+.question li.q-rec label { border-left: 3px solid var(--accent); padding-left: calc(.75rem - 2px); }
+/* "Other": the reader's own option, its box under the row while it is chosen. */
+.question li.q-other > label > span { color: var(--muted); }
+.question li.q-other > label:has(input:checked) > span { color: var(--ink); }
+.question textarea.q-other-text { margin-top: .4rem; min-height: 2.5rem; }
+.question textarea.q-other-text[hidden] { display: none; }
 .question textarea.q-input { min-height: 5rem; }
 .question textarea.q-note { min-height: 2.5rem; font-size: .85rem; }
 /* Vim mode line under an answer box, only while that box has focus. */

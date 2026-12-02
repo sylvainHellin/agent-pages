@@ -205,6 +205,67 @@ class CodeBlocks(Browser):
                 self.assertEqual(pre[2], "pre-wrap", "line breaks and leading spaces are kept")
 
 
+class QuestionCards(Browser):
+    SINGLE = ("<div class='question' data-id='queue' data-type='single'><p class='q-text'>Which queue?</p>"
+              "<ul><li data-value='postgres'>Postgres queue table (recommended)</li><li>RQ with Redis</li></ul></div>")
+    MULTI = ("<div class='question' data-id='tools' data-type='multi'><p class='q-text'>Which tools?</p>"
+             "<ul><li>Alpha</li><li data-recommended>Beta</li><li>Gamma</li></ul></div>")
+    CLOSED = ("<div class='question' data-id='yesno' data-type='single' data-other='false'><p class='q-text'>Ship it?</p>"
+              "<ul><li>Yes</li><li>No</li></ul></div>")
+
+    def card(self, qid: str):
+        return self.page.locator(f".question[data-id='{qid}']")
+
+    def export(self) -> str:
+        return self.page.evaluate("bn.review.markdown()")
+
+    def test_other_is_a_free_answer_kept_across_reloads_and_exported(self):
+        p = self.write(sections(self.SINGLE + self.MULTI), "q-other")
+        self.open(p)
+        t = self.card("tools")
+        t.get_by_label("Alpha", exact=True).check()
+        t.get_by_label("Other", exact=True).check()
+        t.get_by_role("textbox", name="Your own option").fill("Delta")
+        q = self.card("queue")
+        box = q.get_by_role("textbox", name="Your own option")
+        self.assertFalse(box.is_visible(), "the box shows only once Other is chosen")
+        q.get_by_label("Other", exact=True).check()
+        self.assertTrue(box.is_visible())
+        box.fill("Kafka on the old cluster")
+        md = self.export()
+        self.assertIn("Selected: Other: Kafka on the old cluster", md)
+        self.assertIn("Selected:\n- Alpha\n- Other: Delta", md)
+        self.assertEqual(self.page.text_content("#bn-q-n"), "2/2")
+
+        self.open(p)
+        q = self.card("queue")
+        self.assertTrue(q.get_by_label("Other", exact=True).is_checked())
+        self.assertEqual(q.get_by_role("textbox", name="Your own option").input_value(), "Kafka on the old cluster")
+        q.get_by_label("RQ with Redis").check()
+        self.assertFalse(q.get_by_role("textbox", name="Your own option").is_visible())
+        md = self.export()
+        self.assertIn("Selected: RQ with Redis", md)
+        self.assertNotIn("Kafka", md, "a single choice drops the own option once another one is chosen")
+
+    def test_other_can_be_switched_off_per_card(self):
+        self.open(self.write(sections(self.CLOSED), "q-closed"))
+        self.assertEqual(self.card("yesno").locator("input").count(), 2)
+        self.assertEqual(self.card("yesno").locator("textarea").count(), 1, "only the note")
+
+    def test_recommended_option_is_marked_in_the_accent_colour(self):
+        self.open(self.write(sections(self.SINGLE + self.MULTI), "q-rec"))
+        marks = self.page.evaluate("""() => {
+            const probe = document.createElement('span'); probe.style.color = 'var(--accent)'; document.body.append(probe);
+            const accent = getComputedStyle(probe).color;
+            return [...document.querySelectorAll('main .question li')].map(li => {
+                const m = li.querySelector('.q-rec-tag');
+                return m ? (getComputedStyle(m).color === accent ? m.textContent.trim() : 'wrong colour') : null; });
+        }""")
+        self.assertEqual(marks, ["(recommended)", None, None, None, "(recommended)", None, None])
+        self.card("tools").get_by_label("Beta").check()
+        self.assertIn("- Beta (recommended)", self.export(), "the export says the reader took the recommended option")
+
+
 class FigureLightbox(Browser):
     def test_pinch_zooms_the_figure_not_the_page(self):
         """A trackpad pinch (a wheel with ctrlKey) in the lightbox zooms the figure around the pointer and leaves the
