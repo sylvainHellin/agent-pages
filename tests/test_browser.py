@@ -266,6 +266,72 @@ class QuestionCards(Browser):
         self.assertIn("- Beta (recommended)", self.export(), "the export says the reader took the recommended option")
 
 
+class ItemState(Browser):
+    """An element with data-item-id gets Read (folds it to its title line) and Archive (hides it, with Undo); the state
+    is kept under the item id, so it survives a revision of the page."""
+
+    ITEM = ("<section class='entry' data-item-id='{id}'><h3>{title}</h3><p>Body of {title}.</p>"
+            "<p class='src'>Source {title}</p></section>")
+
+    def items(self, *ids: str) -> str:
+        return "".join(self.ITEM.format(id=i, title=f"Item {i}") for i in ids)
+
+    def item(self, iid: str):
+        return self.page.locator(f"main [data-item-id='{iid}']")
+
+    def state(self) -> dict:
+        return self.page.evaluate("bn.items.state()")
+
+    def test_read_folds_to_the_title_and_survives_a_revision(self):
+        p = self.write(sections(self.items("a", "b")), "items-read")
+        self.open(p)
+        a = self.item("a")
+        self.assertTrue(a.get_by_text("Body of Item a.").is_visible())
+        a.get_by_role("button", name="Mark as read").click()
+        self.assertFalse(a.get_by_text("Body of Item a.").is_visible(), "read folds the item")
+        self.assertTrue(a.get_by_role("heading", name="Item a").is_visible(), "its title line stays")
+        self.assertTrue(self.item("b").get_by_text("Body of Item b.").is_visible())
+        self.assertEqual(self.state(), {"a": "read"})
+        # the agent rewrites the page with a new item on top: the read item stays folded
+        p.write_text(page_html(sections(self.items("c", "a", "b")), "items-read"))
+        self.open(p)
+        self.assertFalse(self.item("a").get_by_text("Body of Item a.").is_visible())
+        self.assertTrue(self.item("c").get_by_text("Body of Item c.").is_visible())
+        self.item("a").get_by_role("button", name="Mark as unread").click()
+        self.assertTrue(self.item("a").get_by_text("Body of Item a.").is_visible())
+        self.assertEqual(self.state(), {})
+
+    def test_archive_hides_the_item_with_undo_and_a_way_back(self):
+        p = self.write(sections(self.items("a", "b")), "items-archive")
+        self.open(p)
+        self.item("b").get_by_role("button", name="Archive").click()
+        self.assertFalse(self.item("b").is_visible())
+        self.assertEqual(self.state(), {"b": "archived"})
+        self.page.locator(".bn-toast").get_by_role("button", name="Undo").click()
+        self.assertTrue(self.item("b").is_visible())
+        self.assertEqual(self.state(), {})
+        self.item("b").get_by_role("button", name="Archive").click()
+        self.open(p)
+        self.assertFalse(self.item("b").is_visible(), "archived stays hidden after a reload")
+        shown = self.page.get_by_role("button", name="Show 1 archived item")
+        shown.click()
+        self.assertTrue(self.item("b").is_visible())
+        self.item("b").get_by_role("button", name="Unarchive").click()
+        self.assertEqual(self.state(), {})
+        self.open(p)
+        self.assertTrue(self.item("b").is_visible(), "unarchived stays visible after a reload")
+        self.assertEqual(self.page.get_by_role("button", name="Show 1 archived item").count(), 0)
+
+    def test_item_buttons_leave_the_revision_and_comments_alone(self):
+        p = self.write(sections(self.items("a")), "items-rev")
+        self.open(p)
+        rev = self.page.evaluate("bn.review.rev()")
+        self.item("a").get_by_role("button", name="Mark as read").click()
+        self.open(p)
+        self.assertEqual(self.page.evaluate("bn.review.rev()"), rev)
+        self.assertEqual(self.page.evaluate("bn.review.counts()"), {"answers": 0, "comments": 0, "notes": 0})
+
+
 class FigureLightbox(Browser):
     def test_pinch_zooms_the_figure_not_the_page(self):
         """A trackpad pinch (a wheel with ctrlKey) in the lightbox zooms the figure around the pointer and leaves the

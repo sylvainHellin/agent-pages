@@ -114,6 +114,24 @@ The text stays as written, and the export repeats "(recommended)" with the chose
 A choice question also ends its list with Other, the reader's own option: choosing it shows a short box under the row, and the export reports what the reader wrote as `Other: <text>`, beside the ticked options of a `multi` card.
 `data-other="false"` on the card leaves Other out, for a question no answer outside the list can settle (yes or no, a choice between two builds).
 
+### Items with a read and archived state
+
+A page the agent rewrites on a schedule (a news radar, an inbox of findings) marks each entry with `data-item-id`, a stable id the agent keeps across revisions.
+
+```html
+<section class="entry" data-item-id="hf-qwen3-vl-8b">
+<h3>Qwen3-VL-8B</h3>
+<p>What it is, why it matters.</p>
+<p class="src">Hugging Face, 1 December 2026</p>
+</section>
+```
+
+`report.js` puts two buttons on the item's title line, its `.item-title`, else its first heading, else its first element.
+Read folds the item to that line (Unread opens it again), and Archive hides it, with Undo in a toast; a Show archived button after the last item brings the archived ones back, dimmed, each with Unarchive.
+The state is stored under the item id (`anno:<key>:items`), synced between devices with the comments, and never reset when the page changes, unlike the section folds.
+Item headings stay out of the outline and fold only with Read.
+`tidemark items <path>` prints the ids of the page's archived items, one per line (`--state read` or `all`, `--json` for the whole state), from the server, or from its data folder when the server is down, so the next run moves them off the page.
+
 ## Review round trip
 
 1. The agent writes the page, with question cards for anything it needs decided, and hands over the path.

@@ -356,6 +356,36 @@ class ServerRoutes(unittest.TestCase):
             self.assertEqual(self.post(url, {"data": {"notes": "new"}, "at": 0})[0], 409, url)  # never synced, server has data
             self.assertEqual(self.post(url, {"data": {"notes": "x"}, "at": "soon"})[0], 400, url)
 
+    def test_item_states_are_stored_with_the_review(self):
+        # read and archived items (data-item-id, report.js) sync like the comments
+        self.write_page("area/ided.html", REVIEW_PAGE.format(id="ided"))
+        path = self.boot("/documents/area/ided.html")["path"]
+        items = {"a": {"s": "read", "at": 1}, "b": {"s": "archived", "at": 2}}
+        self.assertEqual(self.post(f"/api/{path}", {"data": {"items": items}})[0], 200)
+        self.assertEqual(json.loads(self.get(f"/api/{path}")[1])["data"], {"items": items})
+
+    def items_cli(self, *argv: str) -> str:
+        """tidemark items with the test's config; its stdout."""
+        out = io.StringIO()
+        with mock.patch.object(config, "load", return_value=dataclasses.replace(self.cfg, base_url=self.base)), \
+                contextlib.redirect_stdout(out):
+            cli.main(["items", *argv])
+        return out.getvalue()
+
+    def test_items_command_lists_a_pages_archived_ids(self):
+        self.write_page("area/ided.html", REVIEW_PAGE.format(id="ided"))
+        page = str(self.home / "docs" / "area" / "ided.html")
+        self.assertEqual(self.items_cli(page), "")  # nothing stored yet
+        path = self.boot("/documents/area/ided.html")["path"]
+        items = {"x1": {"s": "archived", "at": 1}, "x2": {"s": "read", "at": 2}, "x3": {"s": "archived", "at": 3}}
+        self.post(f"/api/{path}", {"data": {"items": items}})
+        self.assertEqual(self.items_cli(page), "x1\nx3\n")
+        self.assertEqual(self.items_cli(page, "--state", "read"), "x2\n")
+        self.assertEqual(json.loads(self.items_cli(page, "--json")), items)
+        # with the server down, the record is read from the data folder on this machine
+        with mock.patch.object(urllib.request, "urlopen", side_effect=urllib.error.URLError("down")):
+            self.assertEqual(self.items_cli(page), "x1\nx3\n")
+
     def test_shared_doc_id_not_synced(self):
         self.write_page("area/twin-a.html", REVIEW_PAGE.format(id="twin"))
         self.write_page("area/reports/twin-b.html", REVIEW_PAGE.format(id="twin"))

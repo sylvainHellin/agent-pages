@@ -1,5 +1,15 @@
 # Decision log
 
+## 2026-12-02 - Items with data-item-id get Read and Archive, a state synced with the comments that survives page revisions
+Why: Sylvain's news radar is one page an agent rewrites every morning; section folds reset whenever the content changes, so what he had read or dealt with came back every day.
+Rule: an element with `data-item-id` gets Read (folds it to its title line: `.item-title`, else its first heading, else its first element) and Archive (hides it, Undo in a toast, a Show archived button after the last item).
+Rule: the state is `anno:<key>:items` = `{id: {s: read|archived, at}}`, a sixth review part beside comments, answers and notes: review-sync.js syncs it, the server stores it in the page's review record, and a revision never resets it; unread or unarchived deletes the entry, and a clash between devices keeps the later change.
+Rule: `tidemark items <path>` prints the archived ids (`--state read|all`, `--json`) from the server's API, or from the data folder when the server is down, so the next run moves those items off the page.
+Rule: headings inside an item stay out of the outline and the section folds.
+Rejected: keying the state by page revision as the section folds are (it resets daily); storing it in items.json beside the page status (that is per page, not per entry, and does not take part in the three-way merge); clearing item states with Clear all (they are not comments).
+Source: Sylvain's answers on ~/Documents/perso/00-inbox/2026-12-02_news-radar.html, through Jean-Claude, 2026-12-02.
+Status: accepted
+
 ## 2026-12-02 - Choice cards offer Other with the reader's own option, and the recommended option shows in the accent colour
 Why: Sylvain wants to answer outside a card's list without writing it into the note, and to see the recommended option at a glance.
 Rule: every single and multi card ends its list with Other; choosing it shows a short box, saved as the answer's `other` field next to `choice`, and the export reports it as `Other: <text>` (in a multi card, after the ticked options); an Other with text counts as answered, also in review-sync's merge.

@@ -87,7 +87,7 @@ def get_review(slug: str) -> dict:
     return _read(REVIEW / f"{slug}.json", {"updated": 0, "data": {}})
 
 
-REVIEW_PARTS = ("c", "answers", "notes", "round", "prev")
+REVIEW_PARTS = ("c", "answers", "notes", "round", "prev", "items")  # items: read/archived state per data-item-id
 
 
 class StaleReview(Exception):

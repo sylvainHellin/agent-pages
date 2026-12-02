@@ -55,6 +55,11 @@ A page is an HTML file whose `<main>` holds only content; the shared template ad
 - A card about images, a table or a draft sits directly below them, never in a closing "Questions" section, so the reader answers without scrolling back to match labels to pictures.
 - `data-id` is a stable slug, kept across revisions while the question stays open.
 
+## Pages rewritten on a schedule
+
+- A page an agent rewrites every run (a radar, an inbox of findings) gives each entry a `data-item-id` that stays the same across runs; the reader marks it read or archives it, and that state survives the rewrite (template README, Items with a read and archived state).
+- Each run first reads `tidemark items <path>` and moves the archived items off the page before adding new ones.
+
 ## Figures
 
 Read `figures.md` next to this file before adding one: existing visuals first, then `tidemark fig build` with the configured backend.

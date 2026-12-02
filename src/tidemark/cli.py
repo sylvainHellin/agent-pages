@@ -4,6 +4,7 @@
   tidemark session <path> [--add [ID]]                      print (or add) the agent sessions that wrote a page
   tidemark open <path>                                      open a page in the Mac browser, from either machine
   tidemark url <path>                                       print the server link of a page
+  tidemark items <path> [--state S] [--json]                print the ids of a page's archived (or read) items
   tidemark drain                                            Mac only: open the pages another machine queued
   tidemark lesson new <slug> --title T [...]                create a lesson folder
   tidemark fig build <file.tex|file.py>                     render a figure (texfig or matplotlib backend)
@@ -50,6 +51,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("url", help="print the server link of a page")
     p.add_argument("path")
     p.set_defaults(fn=report.cmd_url)
+    p = sub.add_parser("items", help="print the ids of a page's archived items (data-item-id), one per line")
+    p.add_argument("path")
+    p.add_argument("--state", choices=("archived", "read", "all"), default="archived",
+                   help="which items to list (default: archived)")
+    p.add_argument("--json", action="store_true", help="print every item's state as JSON instead")
+    p.set_defaults(fn=report.cmd_items)
     p = sub.add_parser("drain", help="Mac only: open the requests queued by another machine")
     p.set_defaults(fn=report.cmd_drain)
     lessons.add_parser(sub)

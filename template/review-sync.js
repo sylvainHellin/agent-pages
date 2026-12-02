@@ -28,7 +28,8 @@
 (function () {
   'use strict';
   if (window.TutorSync) return;
-  var PARTS = { c: '', answers: ':answers', notes: ':notes', round: ':round', prev: ':prev' };
+  // items: read or archived state of each data-item-id element, {id: {s: 'read' | 'archived', at}}
+  var PARTS = { c: '', answers: ':answers', notes: ':notes', round: ':round', prev: ':prev', items: ':items' };
   var busy = {};
   var behind = {}; // key -> true: the server holds a newer state than this device's base (a push was refused)
   var pages = {}; // key -> {send, catchUp} of the page() running here for that key
@@ -90,6 +91,15 @@
       if (a) ans[k] = a;
     }
     if (Object.keys(ans).length) out.answers = ans;
+    // Item states: per item as answers are; an item set back to unread has no entry, so it counts as deleted.
+    var bi = (b && b.items) || {}, si = srv.items || {}, li = loc.items || {}, its = {}, ids = {};
+    for (k in si) ids[k] = 1;
+    for (k in li) ids[k] = 1;
+    for (k in ids) {
+      var it = three(b ? bi[k] : undefined, si[k], li[k], function (s, l) { return (s.at || 0) > (l.at || 0) ? s : l; });
+      if (it) its[k] = it;
+    }
+    if (Object.keys(its).length) out.items = its;
     var bn = ((b && b.notes) || '').trim(), sn = (srv.notes || '').trim(), ln = (loc.notes || '').trim(), n;
     if (b && ln === bn) n = sn;
     else if (b && sn === bn) n = ln;

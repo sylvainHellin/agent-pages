@@ -122,6 +122,24 @@ test('merge: an own "Other" option counts as an answer against a note alone', ()
   assert.equal(plain(win.TutorSync.merge(srv, loc, null)).answers.q1.other, 'my own option')
 })
 
+test('merge: item states (read, archived) merge per item, the later change wins a clash', () => {
+  const { win } = browser()
+  const base = { items: { a: { s: 'read', at: 1 }, b: { s: 'read', at: 1 } } }
+  const srv = { items: { a: { s: 'read', at: 1 }, c: { s: 'archived', at: 3 }, d: { s: 'read', at: 5 } } } // b unread there
+  const loc = { items: { a: { s: 'archived', at: 2 }, b: { s: 'read', at: 1 }, d: { s: 'archived', at: 4 } } }
+  const out = plain(win.TutorSync.merge(srv, loc, base))
+  assert.deepEqual(out.items, { a: { s: 'archived', at: 2 }, c: { s: 'archived', at: 3 }, d: { s: 'read', at: 5 } })
+})
+
+test('page: item states are a synced part of the review', async () => {
+  const b = browser()
+  b.win.TutorSync.page({ api: '/api/', path: 'reviews/r1', state: { updated: 1, data: { items: { a: { s: 'read', at: 1 } } } } })
+  assert.deepEqual(b.ls('anno:doc-1:items'), { a: { s: 'read', at: 1 } })
+  b.set('anno:doc-1:items', { a: { s: 'archived', at: 2 } })
+  await b.every()
+  assert.deepEqual(b.posts.at(-1).data.items, { a: { s: 'archived', at: 2 } })
+})
+
 test('merge: without a base nothing counts as deleted', () => {
   const { win } = browser()
   const out = plain(win.TutorSync.merge({ c: [c('a')] }, { c: [c('b')] }, null))

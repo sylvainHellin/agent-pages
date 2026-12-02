@@ -589,6 +589,25 @@ body.bn-picking .bn-main { cursor: crosshair; -webkit-user-select: none; user-se
             background: var(--ink); color: var(--bg); font: 500 .8rem/1.4 var(--font); padding: .45rem .8rem;
             border-radius: var(--r-m); box-shadow: var(--shadow-lg); pointer-events: none; animation: bn-fade .12s ease-out; }
 .bn-toast[hidden] { display: none; }
+/* The item toast carries Undo, so it takes clicks. */
+.bn-toast.bn-item-toast { pointer-events: auto; display: flex; align-items: center; gap: .7rem; }
+.bn-toast.bn-item-toast[hidden] { display: none; }
+.bn-item-toast .anno-btn { color: var(--bg); background: transparent; border-color: color-mix(in srgb, var(--bg) 45%, transparent);
+                           padding: .15rem .6rem; font-size: .78rem; }
+
+/* ============ Items with a read and archived state (data-item-id, built by report.js) ============ */
+.bn-item-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .6rem; }
+.bn-item-bar { display: inline-flex; gap: .3rem; margin-left: auto; flex: none; }
+.bn-item-btn { height: 1.7rem; padding: 0 .55rem; font: 500 .74rem/1 var(--font); color: var(--muted); }
+.bn-item-btn:hover { color: var(--ink); }
+.bn-item-btn[hidden] { display: none; }
+[data-item-id].bn-item-read > :not(.bn-item-title):not([data-bn-ui]) { display: none; }
+[data-item-id].bn-item-read > .bn-item-title { color: var(--muted); margin-bottom: 0; }
+[data-item-id].bn-item-archived { display: none; }
+[data-item-id].bn-item-archived.bn-item-shown { display: block; opacity: .6; }
+.bn-item-shown-btn { margin: .4rem 0 1.2rem; color: var(--muted); }
+.bn-item-shown-btn[hidden] { display: none; }
+@media print { .bn-item-bar, .bn-item-shown-btn { display: none !important; } }
 /* Send to agent: its status line under the bar (top bar button) and in the panel, one line each. */
 .bn-send-st { position: fixed; z-index: 65; top: calc(var(--bar-h) + .6rem); right: 1.25rem; max-width: min(28rem, calc(100vw - 1.5rem));
               display: flex; align-items: center; gap: .5rem; padding: .3rem .3rem .3rem .8rem; background: var(--surface);

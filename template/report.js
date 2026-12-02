@@ -775,7 +775,8 @@
       return id;
     }
     var heads = [].slice.call(main.querySelectorAll('h2, h3')).filter(function (h) {
-      return !h.closest('.callout, .kpi, figure, .card, details, .question, .bn-notoc') && !h.classList.contains('bn-notoc');
+      /* an item's title (data-item-id) folds with Read, not as a section, and stays out of the outline */
+      return !h.closest('.callout, .kpi, figure, .card, details, .question, .bn-notoc, [data-item-id]') && !h.classList.contains('bn-notoc');
     });
     heads.forEach(function (h) { if (!h.id) h.id = slug(textOf(h)); });
 
@@ -2613,6 +2614,90 @@
       li.classList.add('q-rec');
     }
 
+    /* ---------- Items: an element with data-item-id gets Read, which folds it to its title line, and Archive, which
+       hides it (Undo in a toast, and a Show archived button after the last item). The state lives under the item id in
+       anno:<key>:items = {id: {s: 'read' | 'archived', at}}; review-sync.js syncs it like the comments, and a revision
+       of the page never resets it, so a page an agent rewrites every day keeps what the reader did with each item.
+       The title line is the item's .item-title, else its first heading, else its first element. ---------- */
+    var IKEY = KEY + ':items';
+    var itemState = load(IKEY, {});
+    if (!itemState || typeof itemState !== 'object' || itemState instanceof Array) itemState = {};
+    var itemList = [], itemToast = null, itemToastT = 0, archBtn = null, showArch = false;
+    function saveItems() { put(IKEY, Object.keys(itemState).length ? itemState : null); }
+    function setItem(it, s) {
+      if (s) itemState[it.id] = { s: s, at: Date.now() };
+      else delete itemState[it.id];
+      saveItems(); paintItems();
+    }
+    function paintItems() {
+      var nArch = 0;
+      itemList.forEach(function (it) {
+        var s = itemState[it.id] && itemState[it.id].s;
+        if (s === 'archived') nArch++;
+        it.el.classList.toggle('bn-item-read', s === 'read');
+        it.el.classList.toggle('bn-item-archived', s === 'archived');
+        it.el.classList.toggle('bn-item-shown', s === 'archived' && showArch);
+        it.read.textContent = s === 'read' ? 'Unread' : 'Read';
+        it.read.setAttribute('aria-label', s === 'read' ? 'Mark as unread' : 'Mark as read');
+        it.read.hidden = s === 'archived';
+        it.arch.textContent = s === 'archived' ? 'Unarchive' : 'Archive';
+        it.arch.setAttribute('aria-label', s === 'archived' ? 'Unarchive' : 'Archive');
+      });
+      if (archBtn) {
+        if (!nArch) showArch = false;
+        archBtn.hidden = !nArch;
+        archBtn.textContent = showArch ? 'Hide archived items' : 'Show ' + nArch + ' archived item' + (nArch === 1 ? '' : 's');
+      }
+    }
+    function itemSay(msg, undo) {
+      if (!itemToast) {
+        itemToast = ui(el('div', 'bn-toast bn-item-toast'));
+        itemToast.setAttribute('role', 'status');
+        document.body.appendChild(itemToast);
+      }
+      clearTimeout(itemToastT);
+      itemToast.textContent = '';
+      itemToast.appendChild(el('span', null, msg));
+      var b = el('button', 'anno-btn', 'Undo');
+      b.type = 'button';
+      b.addEventListener('click', function () { undo(); itemToast.hidden = true; });
+      itemToast.appendChild(b);
+      itemToast.hidden = false;
+      itemToastT = setTimeout(function () { itemToast.hidden = true; }, 6000);
+    }
+    [].slice.call(main.querySelectorAll('[data-item-id]')).forEach(function (n) {
+      var iid = n.getAttribute('data-item-id');
+      if (!iid || n.parentNode.closest('[data-item-id]')) return;
+      var title = n.querySelector(':scope > .item-title') || n.querySelector(':scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6') || n.firstElementChild;
+      if (!title) return;
+      title.classList.add('bn-item-title');
+      var name = clip(norm(title.textContent), 60);
+      var bar = ui(el('span', 'bn-item-bar'));
+      var read = el('button', 'bn-btn bn-item-btn'), arch = el('button', 'bn-btn bn-item-btn');
+      read.type = arch.type = 'button';
+      bar.appendChild(read); bar.appendChild(arch);
+      title.appendChild(bar);
+      var it = { id: iid, el: n, read: read, arch: arch };
+      read.addEventListener('click', function () {
+        setItem(it, itemState[iid] && itemState[iid].s === 'read' ? null : 'read');
+      });
+      arch.addEventListener('click', function () {
+        var before = itemState[iid] ? itemState[iid].s : null;
+        if (before === 'archived') { setItem(it, null); return; }
+        setItem(it, 'archived');
+        itemSay('Archived ' + name + '.', function () { setItem(it, before); });
+      });
+      itemList.push(it);
+    });
+    if (itemList.length) {
+      var lastItem = itemList[itemList.length - 1].el;
+      archBtn = ui(el('button', 'bn-btn bn-item-shown-btn'));
+      archBtn.type = 'button';
+      archBtn.addEventListener('click', function () { showArch = !showArch; paintItems(); });
+      lastItem.parentNode.insertBefore(archBtn, lastItem.nextSibling);
+      paintItems();
+    }
+
     /* ---------- Questions: div.question[data-id][data-type=single|multi|text] with .q-text and a <ul> of options ---------- */
     [].slice.call(main.querySelectorAll('.question')).forEach(function (box, qi) {
       var type = box.getAttribute('data-type') || 'single';
@@ -2763,6 +2848,9 @@
     window.bn = window.bn || {};
     window.bn.search = page.search;
     window.bn.outline = page.outline;
+    window.bn.items = {
+      state: function () { var o = {}; Object.keys(itemState).forEach(function (k) { o[k] = itemState[k].s; }); return o; }
+    };
     window.bn.review = {
       markdown: markdown,
       sent: markSent,

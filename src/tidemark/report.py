@@ -455,3 +455,47 @@ def cmd_url(cfg: Config, args) -> None:
         print("tidemark: warning: the server serves only pages and the files they link", file=sys.stderr)
     warn(template_notes(real))
     print(url)
+
+
+# ------------------------------------------------------------------------- items
+
+
+def page_items(cfg: Config, real: Path) -> dict:
+    """The read/archived state of a page's data-item-id elements, {id: {s, at}}, as the reader left it: from the server
+    (its review record, which every device syncs to), else from the record in the data folder on this machine."""
+    from .server.reports import DOC_ID_RE, review_id, review_key
+    import html as _html
+    m = DOC_ID_RE.search(real.read_text(errors="replace")[:20000])
+    url = page_url(cfg, real)
+    rid = review_id(review_key(_html.unescape(m.group(1)) if m else None, url[len(cfg.base_url):]))
+    try:
+        with urllib.request.urlopen(f"{cfg.base_url}/api/reviews/{rid}", timeout=4) as r:
+            rec = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        if e.code == 404:  # the server has not listed the page yet, so nobody has marked anything on it
+            return {}
+        die(f"the server refused the page's state ({e.code}: {e.read().decode(errors='replace')[:200]})")
+    except (urllib.error.URLError, OSError) as e:
+        data = cfg.lessons_dir / "_data" if cfg.lessons_dir else None
+        if data is None or not data.is_dir():
+            die(f"the server at {cfg.base_url} is unreachable ({e}) and this machine holds no copy of its data")
+        local = data / "review" / "pages" / f"{rid}.json"
+        rec = json.loads(local.read_text()) if local.is_file() else {}
+    items = (rec.get("data") or {}).get("items") or {}
+    return {k: v for k, v in items.items() if isinstance(v, dict)}
+
+
+def cmd_items(cfg: Config, args) -> None:
+    real = Path(args.path).expanduser().absolute().resolve()
+    if not real.is_file():
+        die(f"{real} is not a file")
+    try:
+        items = page_items(cfg, real)
+    except ValueError as e:
+        die(str(e))
+    if args.json:
+        print(json.dumps(items, indent=2, ensure_ascii=False))
+        return
+    for k, v in items.items():
+        if args.state == "all" or v.get("s") == args.state:
+            print(k)
