@@ -317,10 +317,47 @@ class QuestionCards(Browser):
         box.fill("")
         self.assertNotIn("Needs a Redis", self.export())
 
+    def test_other_takes_a_comment_like_any_option(self):
+        """Other has the same Comment button beside its row as the options, and the card has no note field below."""
+        p = self.write(sections(self.SINGLE), "q-othernote")
+        self.open(p)
+        q = self.card("queue")
+        self.assertEqual(q.get_by_placeholder("Note (optional)").count(), 0, "no note field under the list")
+        q.get_by_role("button", name="Comment on Other").click()
+        q.get_by_role("textbox", name="Comment on Other").fill("Anything with a dead-letter queue")
+        q.get_by_label("RQ with Redis").check()
+        self.assertIn("Selected: RQ with Redis\n\nComments on options:\n- Other: Anything with a dead-letter queue", self.export())
+
+        self.open(p)
+        q = self.card("queue")
+        box = q.get_by_role("textbox", name="Comment on Other")
+        self.assertEqual(box.input_value(), "Anything with a dead-letter queue", "it survives a reload")
+        q.get_by_role("button", name="Comment on Other").click()
+        self.assertFalse(box.is_visible(), "the button folds a box with a comment in it too")
+        self.assertIn("- Other: Anything with a dead-letter queue", self.export(), "folding keeps the comment")
+        q.get_by_label("Other", exact=True).check()
+        q.get_by_role("textbox", name="Your own option").fill("Kafka")
+        q.get_by_role("textbox", name="Your own option").press("Enter")
+
+        for revised in (self.SINGLE.replace("data-type='single'", "data-type='single' data-other='false'"),
+                        "<div class='question' data-id='queue' data-type='text'><p class='q-text'>Which queue?</p></div>"):
+            with self.subTest(revised=revised[:70]):
+                p.write_text(p.read_text().replace(self.SINGLE, revised))
+                self.open(p)
+                self.assertIn("Anything with a dead-letter queue", self.page.text_content(".anno-answers"),
+                              "a revised card without Other still lists the comment")
+                if "single" in revised:
+                    self.card("queue").get_by_label("Postgres queue table").check()
+                else:
+                    self.card("queue").get_by_role("textbox", name="Answer to question queue").fill("Postgres")
+                    self.open(p)
+                self.assertIn("- Other: Anything with a dead-letter queue", self.export(), "a new answer keeps it")
+                self.SINGLE = revised
+
     def test_other_can_be_switched_off_per_card(self):
         self.open(self.write(sections(self.CLOSED), "q-closed"))
         self.assertEqual(self.card("yesno").locator("input").count(), 2)
-        self.assertEqual(self.card("yesno").locator("textarea").count(), 1, "only the note")
+        self.assertEqual(self.card("yesno").locator("textarea").count(), 0, "no free-text field at all")
 
     def test_recommended_option_is_marked_in_the_accent_colour(self):
         self.open(self.write(sections(self.SINGLE + self.MULTI), "q-rec"))
@@ -332,6 +369,9 @@ class QuestionCards(Browser):
                 return m ? (getComputedStyle(m).color === accent ? m.textContent.trim() : 'wrong colour') : null; });
         }""")
         self.assertEqual(marks, ["(recommended)", None, None, None, "(recommended)", None, None])
+        edges = self.page.evaluate("""() => [...document.querySelectorAll('main .question li > label')].map(l => {
+            const s = getComputedStyle(l); return [s.borderLeftWidth, s.borderLeftColor] + '' === [s.borderRightWidth, s.borderRightColor] + ''; })""")
+        self.assertNotIn(False, edges, "no row has a coloured edge on one side")
         self.card("tools").get_by_label("Beta").check()
         self.assertIn("- Beta (recommended)", self.export(), "the export says the reader took the recommended option")
 

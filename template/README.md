@@ -106,16 +106,16 @@ A question card asks the reader something the agent needs decided; the reader an
 
 `data-type` is `single` (radio buttons), `multi` (checkboxes) or `text` (a free-text box, no list).
 `data-id` is the stable key the export reports, and `data-value` on an option is optional.
-Choice questions also get an optional note field.
 
-The recommended option says "(recommended)" in its text, usually at the end, or carries `data-recommended` on its `li`; either way `report.js` shows "(recommended)" in the accent colour and gives the row a thin accent edge, so it stands out at a glance.
+The recommended option says "(recommended)" in its text, usually at the end, or carries `data-recommended` on its `li`; either way `report.js` shows "(recommended)" in the accent colour, so it stands out at a glance; the row itself looks like the others.
 The text stays as written, and the export repeats "(recommended)" with the chosen option.
 
 A choice question also ends its list with Other, the reader's own option: choosing it shows a short box under the row, and the export reports what the reader wrote as `Other: <text>`, beside the ticked options of a `multi` card.
 Add to list beside the box, or Enter in it, moves that text into the list as an own option: a dashed row, chosen at once, with a Remove button, and Other is free for the next one (Shift+Enter breaks the line instead).
 Text that matches an option already in the list chooses that option instead of adding a second one.
 The export marks a chosen own option `(own option)` and lists the ones left unchosen as `Own options not chosen: ...`.
-Every option row, preset or own, has a Comment button (a speech bubble) that opens a box for a remark on that option alone, whether it is chosen or not; the export lists them under `Comments on options:` after the card's note, and a comment alone does not count as an answer.
+Every option row, preset, own or Other, has a Comment button (a speech bubble) beside it that opens a box under the row for a remark on that option alone, whether it is chosen or not, and folds it again (the comment stays, the button shows it is there); the export lists them under `Comments on options:`, and a comment alone does not count as an answer.
+The card has no note field of its own: a remark goes on the option it concerns, or on Other.
 `data-other="false"` on the card leaves Other out, for a question no answer outside the list can settle (yes or no, a choice between two builds).
 
 ### Items with a read and archived state
@@ -177,7 +177,7 @@ An accepted send records the export snapshot as Export does, so the revised page
 ### Review rounds
 
 At load, `report.js` hashes the source of `<main>` before decorating it; that hash is the page revision.
-A successful export (clipboard, the download fallback of Cmd+Shift+X and the menu item, Download .md or an accepted Send to agent) records a snapshot of what it carried: each comment's id and text, each answer's choice, text and note, and the general notes.
+A successful export (clipboard, the download fallback of Cmd+Shift+X and the menu item, Download .md or an accepted Send to agent) records a snapshot of what it carried: each comment's id and text, each answer's choice, text and comments, and the general notes.
 When the page loads with a revision different from the one of that export, it removes every comment and answer still identical to the snapshot, and the exported notes when the current notes start with them.
 Anything added or edited after the export stays, so feedback written while the agent works is never lost; nothing is cleared when there was no export, or when the content did not change.
 A toast names what was cleared ("Page revised: cleared 2 comments and 1 answer from your last export."), shown for eight seconds.
@@ -207,19 +207,19 @@ The menu holds Send to agent (on a page the server serves), Export Markdown, Cle
 The arrow keys, Home and End move through it, and Esc, Tab or a click outside close it.
 With the panel closed, the result of an item ("Copied to clipboard as Markdown.", "Nothing to export yet.") shows for three seconds in a small toast under the bar.
 Cards and export headings name the section only when it is a heading other than the h1, so a comment near the page title carries no section label.
-The Answers section has one card per question that carries a choice, a text or a note: the question number, its section, the question text, the chosen options (with the reader's own under Other), the note and the comments on single options.
-A card with a note but no choice is marked "no choice yet".
+The Answers section has one card per question that carries a choice, a text or a note: the question number, its section, the question text, the chosen options (with the reader's own under Other) and the comments on single options.
+A card with comments but no choice is marked "no choice yet".
 A question with nothing saved shows as a single muted line, "Question 1, open", and clicking a card or a line scrolls to the question card and flashes it.
 Answers saved for question cards that a revision has since removed are counted in one line at the end.
 
-The export follows the panel order: the page title and file path, the agent sessions that wrote the page (from its `tidemark-session` line, when it has one), the general notes, the comments in document order, and one answer per question card (its `data-id`, the question, the choice or text and the note).
+The export follows the panel order: the page title and file path, the agent sessions that wrote the page (from its `tidemark-session` line, when it has one), the general notes, the comments in document order, and one answer per question card (its `data-id`, the question, the choice or text and the comments on options).
 Each comment heading names its section when it has one; the body quotes the selected text or the first 120 characters of the element, and an element comment adds a CSS selector such as `main > table:nth-of-type(1) > tbody > tr:nth-of-type(3) > td:nth-of-type(1)`.
 The selector is written against the page source as the browser parses it (so a table row path includes `tbody`), with the wrappers and controls added by `report.js` left out; an element with an id is addressed by it, as in `h3#smaller-lessons`.
 
 Comments, answers and notes persist in the browser's localStorage under the page's `data-doc-id` (the file path when it is missing), until a revised page sweeps the exported ones or Clear all deletes them.
 When `tidemark serve` serves the page, it adds `review-sync.js`, which mirrors that state to the server under the same key, so it follows the reader to other devices; a deletion stays deleted when two devices merge.
 A `data-doc-id` used by two pages is not synced (the server logs both paths): give each page its own id.
-Clear all opens an in-page dialog, "Clear all comments?", that lists what it deletes: the number of comments, the number of saved answers (every question with a choice, a text or a note, including questions no longer on the page) and the general notes, each only when present.
+Clear all opens an in-page dialog, "Clear all comments?", that lists what it deletes: the number of comments, the number of saved answers (every question with a choice, a text or a comment, including questions no longer on the page) and the general notes, each only when present.
 Cancel has the focus, and Esc or a click on the backdrop also cancels; the red Clear all button deletes.
 Tab stays inside the dialog, page shortcuts are off while it is open, and it never prints.
 

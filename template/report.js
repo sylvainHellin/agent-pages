@@ -1523,6 +1523,7 @@
       if (a && a.added && a.added.length) s.push(['added'].concat(a.added)); // the same for own options and option comments
       var on = optNoteKeys(a).sort();
       if (on.length) s.push(['optNotes'].concat(on.map(function (v) { return [v, String(a.optNotes[v]).trim()]; })));
+      if (a && a.otherNote && a.otherNote.trim()) s.push(['otherNote', a.otherNote.trim()]);
       return JSON.stringify(s);
     }
     function snapshot() {
@@ -2026,7 +2027,7 @@
     }
     /* A saved answer is anything Clear all would delete: a choice, a text, a note, an own option or a comment on an option. */
     function hasContent(a) {
-      return !!(isAnswered(a) || (a && ((a.note && a.note.trim()) || (a.added && a.added.length) || optNoteKeys(a).length)));
+      return !!(isAnswered(a) || (a && ((a.note && a.note.trim()) || (a.otherNote && a.otherNote.trim()) || (a.added && a.added.length) || optNoteKeys(a).length)));
     }
     function optNoteKeys(a) {
       var o = a && a.optNotes;
@@ -2051,13 +2052,14 @@
           li = el('li', 'anno-ans' + (full ? '' : ' partial'));
           li.appendChild(el('span', 'meta', 'Question ' + q.num + (secLabel(q.section) ? ' \u00b7 ' + clip(q.section, 44) : '') + (full ? '' : ' \u00b7 no choice yet')));
           li.appendChild(el('p', 'quote', clip(q.text, 140)));
-          if (q.type === 'text') li.appendChild(el('p', 'body', a.text.trim()));
+          if (q.type === 'text') { if (a.text && a.text.trim()) li.appendChild(el('p', 'body', a.text.trim())); }
           else (a.choice || []).forEach(function (v) { li.appendChild(el('p', 'choice', q.plain(v))); });
           if (q.type !== 'text' && a.other && a.other.trim()) li.appendChild(el('p', 'choice', 'Other: ' + norm(a.other)));
           if (q.type !== 'text' && a.note && a.note.trim()) li.appendChild(el('p', 'body note', a.note.trim()));
           if (q.type !== 'text') q.notedOptions(a).forEach(function (v) {
             li.appendChild(el('p', 'body note', 'On ' + q.plain(v) + ': ' + norm(a.optNotes[v])));
           });
+          if (a.otherNote && a.otherNote.trim()) li.appendChild(el('p', 'body note', 'On Other: ' + norm(a.otherNote)));
         }
         li.setAttribute('data-q', q.id);
         li.title = 'Show question ' + q.num + ' in the page';
@@ -2213,7 +2215,7 @@
       questions.forEach(function (q) {
         var a = answers[q.id] || {};
         out.push('## Answer ' + q.id + (secLabel(q.section) ? ', ' + q.section : ''), '', '> ' + q.text, '');
-        if (q.type === 'text') out.push(isAnswered(a) ? lines(a.text) : 'No answer.');
+        if (q.type === 'text') out.push(a.text && a.text.trim() ? lines(a.text) : 'No answer.');
         else if (!isAnswered(a)) out.push('No choice.');
         else if (q.type === 'multi') {
           out.push('Selected:');
@@ -2226,9 +2228,11 @@
         }
         if (q.type !== 'text' && a.note && a.note.trim()) out.push('', 'Note: ' + lines(a.note));
         var noted = q.type !== 'text' ? q.notedOptions(a) : [];
-        if (noted.length) {
+        var otherNote = a.otherNote ? norm(a.otherNote) : '';
+        if (noted.length || otherNote) {
           out.push('', 'Comments on options:');
           noted.forEach(function (v) { out.push('- ' + q.label(v) + ': ' + norm(a.optNotes[v])); });
+          if (otherNote) out.push('- Other: ' + otherNote);
         }
         out.push('');
       });
@@ -2720,6 +2724,7 @@
     }
 
     /* ---------- Questions: div.question[data-id][data-type=single|multi|text] with .q-text and a <ul> of options ---------- */
+    var OTHER = '\u0000other'; // Other's key among the option rows; its comment is saved as the answer's otherNote
     [].slice.call(main.querySelectorAll('.question')).forEach(function (box, qi) {
       var type = box.getAttribute('data-type') || 'single';
       if (type !== 'multi' && type !== 'text') type = 'single';
@@ -2735,7 +2740,7 @@
       var chip = el('span', 'badge');
       meta.appendChild(chip);
       box.insertBefore(meta, box.firstChild);
-      var inputs = [], ta = null, note = null, other = null, otherBox = null, oli = null, addOwnBtn = null, labels = {};
+      var inputs = [], ta = null, other = null, otherBox = null, otherEntry = null, oli = null, addOwnBtn = null, labels = {};
       var rows = {}, added = [];
       q.label = function (v) {
         return (labels[v] && labels[v] !== v ? labels[v] + ' [' + v + ']' : v) + (added.indexOf(v) !== -1 ? ' (own option)' : '');
@@ -2770,7 +2775,7 @@
         rows[value] = { li: li, inp: inp, btn: b, box: null };
         b.addEventListener('click', function () {
           var r = rows[value];
-          if (r.box && !r.box.hidden && !r.box.value.trim()) { showOptNote(value, false); return; }
+          if (r.box && !r.box.hidden) { showOptNote(value, false); return; }
           showOptNote(value, true);
           r.box.focus();
         });
@@ -2874,14 +2879,13 @@
               commitOther();
             }
           });
-          oli.appendChild(olabel); oli.appendChild(otherBox); oli.appendChild(addOwnBtn);
+          otherEntry = el('div', 'q-other-entry');
+          otherEntry.appendChild(otherBox); otherEntry.appendChild(addOwnBtn);
+          oli.appendChild(olabel); oli.appendChild(otherEntry);
           opts.appendChild(oli);
+          labels[OTHER] = 'Other';
+          optRow(oli, OTHER, other);
         }
-        note = ui(el('textarea', 'q-note'));
-        note.rows = 1;
-        note.placeholder = 'Note (optional)';
-        note.setAttribute('aria-label', 'Note on question ' + id);
-        box.appendChild(note);
       } else {
         ta = ui(el('textarea', 'q-input'));
         ta.placeholder = 'Your answer';
@@ -2890,7 +2894,7 @@
       }
       /* Vim keys as in the comment box; the mode line shows only while its box has focus.
          Cmd+Enter, or Esc in normal mode (or with Vim keys off), leaves the box so the single keys work again. */
-      [ta, otherBox, note].forEach(function (t) { if (t) attachBox(t); });
+      [ta, otherBox].forEach(function (t) { if (t) attachBox(t); });
       function attachBox(t) {
         var foot = ui(el('div', 'anno-foot q-foot')), ind = el('span', 'vim-mode');
         foot.appendChild(ind); foot.appendChild(el('span', 'hint', 'Cmd+Enter done'));
@@ -2918,32 +2922,35 @@
           if (other && other.checked) a.other = otherBox.value;
           if (added.length) a.added = added.slice();
           var on = {};
-          Object.keys(rows).forEach(function (v) { var b = rows[v].box; if (b && b.value.trim()) on[v] = b.value; });
+          Object.keys(rows).forEach(function (v) {
+            var b = rows[v].box;
+            if (b && b.value.trim()) { if (v === OTHER) a.otherNote = b.value; else on[v] = b.value; }
+          });
           if (Object.keys(on).length) a.optNotes = on;
-          a.note = note ? note.value : '';
+          if (answers[id] && answers[id].note) a.note = answers[id].note; // a card note saved before the note field went
         }
+        if (!other && answers[id] && answers[id].otherNote) a.otherNote = answers[id].otherNote; // a revision took Other away
         if (!hasContent(a)) delete answers[id]; else answers[id] = a;
         saveAnswers(); state(); renderPanel();
       }
       function showOther() {
         if (!other) return;
-        otherBox.hidden = addOwnBtn.hidden = !other.checked;
+        otherEntry.hidden = !other.checked;
       }
       q.load = function () {
         var a = answers[id] || {};
         if (ta) ta.value = a.text || '';
         added.slice().forEach(removeOwn);
-        (a.added || []).forEach(addOwn);
+        if (type !== 'text') (a.added || []).forEach(addOwn);
         inputs.forEach(function (i) { i.checked = !!(a.choice && a.choice.indexOf(i.value) !== -1); });
         if (other) { other.checked = typeof a.other === 'string'; otherBox.value = a.other || ''; }
         Object.keys(rows).forEach(function (v) {
-          var r = rows[v], t = (a.optNotes && a.optNotes[v]) || '';
+          var r = rows[v], t = (v === OTHER ? a.otherNote : a.optNotes && a.optNotes[v]) || '';
           if (!t && (!r.box || document.activeElement === r.box)) return;
           if (t) showOptNote(v, true);
           r.box.value = t;
           showOptNote(v, !!t);
         });
-        if (note) note.value = a.note || '';
         showOther();
         state();
       };
@@ -2952,7 +2959,7 @@
         if (other.checked) otherBox.focus();
         storeOne();
       });
-      [ta, otherBox, note].forEach(function (t) { if (t) t.addEventListener('input', storeOne); });
+      [ta, otherBox].forEach(function (t) { if (t) t.addEventListener('input', storeOne); });
       q.load();
       questions.push(q);
     });

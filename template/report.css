@@ -361,10 +361,10 @@ details > :last-child { margin-bottom: .9rem; }
 details.qa { margin: .55rem 0 .75rem; padding: 0 .85rem; background: var(--bg); border-color: color-mix(in srgb, var(--c, var(--line)) 30%, var(--line)); }
 details.qa > summary { font: 500 .86rem/1.4 var(--font); color: var(--muted); padding: .5rem 0; }
 details.qa[open] > summary { margin-bottom: .6rem; }
-.qa-q, .qa-a { position: relative; margin: 0 0 .7rem; padding: .45rem .75rem .5rem; border-left: 3px solid; border-radius: 0 6px 6px 0;
+.qa-q, .qa-a { position: relative; margin: 0 0 .7rem; padding: .45rem .75rem .5rem; border: 1px solid; border-radius: 6px;
   font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; }
-.qa-q { border-color: var(--asked); background: var(--asked-bg); color: var(--asked); }
-.qa-a { border-color: var(--said); background: var(--said-bg); color: var(--ink); }
+.qa-q { border-color: color-mix(in srgb, var(--asked) 30%, transparent); background: var(--asked-bg); color: var(--asked); }
+.qa-a { border-color: color-mix(in srgb, var(--said) 30%, transparent); background: var(--said-bg); color: var(--ink); }
 .qa-q p, .qa-a p { margin: 0; }
 .qa-q p + p, .qa-a p + p { margin-top: .4rem; }
 .qa-k { display: block; font: 600 .7rem/1.3 var(--font); letter-spacing: .06em; text-transform: uppercase; margin-bottom: .2rem; opacity: .8; }
@@ -545,25 +545,22 @@ mark.bn-hit.current { background: var(--hit-current); color: var(--hit-current-i
   0%, 35% { box-shadow: 0 0 0 3px var(--pumpkin); background: var(--accent-bg); }
   100% { box-shadow: 0 0 0 3px transparent; }
 }
-/* The recommended option: its "(recommended)" in the accent colour and a thin accent edge on its row. */
+/* The recommended option: its "(recommended)" in the accent colour. */
 .question li .q-rec-tag { color: var(--accent); font-weight: 600; }
-.question li.q-rec label { border-left: 3px solid var(--accent); padding-left: calc(.75rem - 2px); }
 /* "Other": the reader's own option, its box under the row while it is chosen. */
 .question li.q-other > label > span { color: var(--muted); }
 .question li.q-other > label:has(input:checked) > span { color: var(--ink); }
-.question textarea.q-other-text { margin-top: .4rem; min-height: 2.5rem; }
-.question textarea.q-other-text[hidden] { display: none; }
-/* Add to list sits beside the box, the Vim line under both, so the button does not move when the box loses focus. */
-.question li.q-other { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .4rem; }
-.question li.q-other > label { flex: 0 0 100%; }
-.question li.q-other > textarea.q-other-text { flex: 1 1 0; min-width: 0; margin-top: 0; }
-.question li.q-other > .q-add { flex: none; order: 1; min-height: 2.5rem; }
-.question li.q-other > .q-foot { flex: 0 0 100%; order: 2; }
-.question .q-add[hidden] { display: none; }
+/* Its box and Add to list under the row while Other is chosen, the Vim line under both, so the button does not move
+   when the box loses focus. */
+.question .q-other-entry { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .4rem; }
+.question .q-other-entry[hidden] { display: none; }
+.question .q-other-entry > textarea.q-other-text { flex: 1 1 0; min-width: 0; min-height: 2.5rem; }
+.question .q-other-entry > .q-add { flex: none; order: 1; min-height: 2.5rem; }
+.question .q-other-entry > .q-foot { flex: 0 0 100%; order: 2; }
 /* Each option row: the option, then its Comment button (and Remove on an own option), its comment box under it. */
 .question li.q-opt { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .4rem .25rem; }
 .question li.q-opt > label { flex: 1 1 0; min-width: 0; }
-.question li.q-opt > textarea, .question li.q-opt > .q-foot { flex: 0 0 100%; }
+.question li.q-opt > textarea, .question li.q-opt > .q-foot, .question li.q-opt > .q-other-entry { flex: 0 0 100%; }
 .question .q-opt-btn { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0;
                        border: 1px solid transparent; border-radius: var(--r-s); background: transparent; color: var(--muted);
                        cursor: pointer; }
@@ -576,7 +573,6 @@ mark.bn-hit.current { background: var(--hit-current); color: var(--hit-current-i
 /* An own option: a dashed row, so it reads as the reader's addition to the list. */
 .question li.q-added > label { border-style: dashed; }
 .question textarea.q-input { min-height: 5rem; }
-.question textarea.q-note { min-height: 2.5rem; font-size: .85rem; }
 /* Vim mode line under an answer box, only while that box has focus. */
 .question .q-foot { display: none; }
 .question textarea:focus + .q-foot { display: flex; }
@@ -837,7 +833,7 @@ body.bn-picking .bn-main { cursor: crosshair; -webkit-user-select: none; user-se
   tr, .callout, .kpi, figure, .question, .card, pre { break-inside: avoid; }
   pre { overflow: visible; }
   .question textarea { resize: none; }
-  .question textarea.q-note:placeholder-shown, .question textarea.q-opt-note:placeholder-shown { display: none; }
+  .question textarea.q-opt-note:placeholder-shown { display: none; }
   .question .q-opt-btn, .question .q-add { display: none; }
   h2, h3, h4 { break-after: avoid; }
   h2 { margin-top: 1.8rem; }
