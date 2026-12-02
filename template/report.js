@@ -2740,7 +2740,7 @@
       var chip = el('span', 'badge');
       meta.appendChild(chip);
       box.insertBefore(meta, box.firstChild);
-      var inputs = [], ta = null, other = null, otherBox = null, otherEntry = null, oli = null, addOwnBtn = null, labels = {};
+      var inputs = [], ta = null, other = null, otherBox = null, oli = null, addOwnBtn = null, labels = {};
       var rows = {}, added = [];
       q.label = function (v) {
         return (labels[v] && labels[v] !== v ? labels[v] + ' [' + v + ']' : v) + (added.indexOf(v) !== -1 ? ' (own option)' : '');
@@ -2857,19 +2857,20 @@
           inputs.push(inp);
           optRow(li, value, inp);
         });
-        /* "Other": the reader's own option, a short box shown while it is chosen; Add to list (or Enter) moves its
-           text into the list as an own option and frees Other for the next one. data-other="false" leaves it out. */
+        /* "Other": the reader's own option, typed into its own row (typing chooses it); Add to list (or Enter) moves
+           the text into the list as an own option and frees Other for the next one. data-other="false" leaves it out. */
         if (box.getAttribute('data-other') !== 'false') {
           oli = ui(el('li', 'q-other'));
           var olabel = el('label');
           other = el('input');
           other.type = type === 'multi' ? 'checkbox' : 'radio';
           other.name = 'bnq-' + id;
-          olabel.appendChild(other); olabel.appendChild(el('span', '', 'Other'));
+          other.setAttribute('aria-label', 'Other');
           otherBox = el('textarea', 'q-other-text');
           otherBox.rows = 1;
-          otherBox.placeholder = 'Your own option, Enter adds it to the list';
+          otherBox.placeholder = 'Other: your own option, Enter adds it to the list';
           otherBox.setAttribute('aria-label', 'Your own option');
+          olabel.appendChild(other); olabel.appendChild(otherBox);
           addOwnBtn = el('button', 'anno-btn q-add', 'Add to list');
           addOwnBtn.type = 'button';
           addOwnBtn.addEventListener('click', commitOther);
@@ -2879,12 +2880,11 @@
               commitOther();
             }
           });
-          otherEntry = el('div', 'q-other-entry');
-          otherEntry.appendChild(otherBox); otherEntry.appendChild(addOwnBtn);
-          oli.appendChild(olabel); oli.appendChild(otherEntry);
+          oli.appendChild(olabel);
           opts.appendChild(oli);
           labels[OTHER] = 'Other';
           optRow(oli, OTHER, other);
+          oli.insertBefore(addOwnBtn, rows[OTHER].btn);
         }
       } else {
         ta = ui(el('textarea', 'q-input'));
@@ -2895,6 +2895,10 @@
       /* Vim keys as in the comment box; the mode line shows only while its box has focus.
          Cmd+Enter, or Esc in normal mode (or with Vim keys off), leaves the box so the single keys work again. */
       [ta, otherBox].forEach(function (t) { if (t) attachBox(t); });
+      if (otherBox) { // Other's Vim line under its row
+        otherBox.nextSibling.classList.add('q-other-foot');
+        oli.insertBefore(otherBox.nextSibling, rows[OTHER].btn.nextSibling);
+      }
       function attachBox(t) {
         var foot = ui(el('div', 'anno-foot q-foot')), ind = el('span', 'vim-mode');
         foot.appendChild(ind); foot.appendChild(el('span', 'hint', 'Cmd+Enter done'));
@@ -2935,8 +2939,19 @@
       }
       function showOther() {
         if (!other) return;
-        otherEntry.hidden = !other.checked;
+        addOwnBtn.hidden = !otherBox.value.trim();
+        fitOther();
       }
+      /* Other's box grows with its text, also when the row narrows (a resized window, a phone turned upright). */
+      var otherW = 0;
+      function fitOther() {
+        otherBox.style.height = '';
+        otherBox.style.height = otherBox.scrollHeight + 'px';
+        otherW = otherBox.clientWidth;
+      }
+      if (otherBox && window.ResizeObserver) new ResizeObserver(function () {
+        if (otherBox.clientWidth !== otherW) requestAnimationFrame(fitOther); // after the observer, not inside it
+      }).observe(otherBox);
       q.load = function () {
         var a = answers[id] || {};
         if (ta) ta.value = a.text || '';
@@ -2958,6 +2973,10 @@
         showOther();
         if (other.checked) otherBox.focus();
         storeOne();
+      });
+      if (otherBox) otherBox.addEventListener('input', function () {
+        if (otherBox.value.trim()) other.checked = true;
+        showOther();
       });
       [ta, otherBox].forEach(function (t) { if (t) t.addEventListener('input', storeOne); });
       q.load();

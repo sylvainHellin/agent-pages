@@ -110,11 +110,11 @@ A question card asks the reader something the agent needs decided; the reader an
 The recommended option says "(recommended)" in its text, usually at the end, or carries `data-recommended` on its `li`; either way `report.js` shows "(recommended)" in the accent colour, so it stands out at a glance; the row itself looks like the others.
 The text stays as written, and the export repeats "(recommended)" with the chosen option.
 
-A choice question also ends its list with Other, the reader's own option: choosing it shows a short box under the row, and the export reports what the reader wrote as `Other: <text>`, beside the ticked options of a `multi` card.
-Add to list beside the box, or Enter in it, moves that text into the list as an own option: a dashed row, chosen at once, with a Remove button, and Other is free for the next one (Shift+Enter breaks the line instead).
+A choice question also ends its list with Other, the reader's own option, typed into that row itself (typing chooses it); the radio or checkbox sits in the middle of every row, and the export reports what the reader wrote as `Other: <text>`, beside the ticked options of a `multi` card.
+Add to list beside the row (shown while it holds text), or Enter in it, moves that text into the list as an own option: a dashed row, chosen at once, with a Remove button, and Other is free for the next one (Shift+Enter breaks the line instead).
 Text that matches an option already in the list chooses that option instead of adding a second one.
 The export marks a chosen own option `(own option)` and lists the ones left unchosen as `Own options not chosen: ...`.
-Every option row, preset, own or Other, has a Comment button (a speech bubble) beside it that opens a box under the row for a remark on that option alone, whether it is chosen or not, and folds it again (the comment stays, the button shows it is there); the export lists them under `Comments on options:`, and a comment alone does not count as an answer.
+Every option row, preset, own or Other, has a Comment button (a speech bubble) beside it that opens a box under the row for a remark on that option alone, whether it is chosen or not, and folds it again (the comment stays, the button shows it is there); the box is indented under the option, smaller and in the page comments' tint, so it does not read as one more option; the export lists them under `Comments on options:`, and a comment alone does not count as an answer.
 The card has no note field of its own: a remark goes on the option it concerns, or on Other.
 `data-other="false"` on the card leaves Other out, for a question no answer outside the list can settle (yes or no, a choice between two builds).
 
@@ -207,7 +207,7 @@ The menu holds Send to agent (on a page the server serves), Export Markdown, Cle
 The arrow keys, Home and End move through it, and Esc, Tab or a click outside close it.
 With the panel closed, the result of an item ("Copied to clipboard as Markdown.", "Nothing to export yet.") shows for three seconds in a small toast under the bar.
 Cards and export headings name the section only when it is a heading other than the h1, so a comment near the page title carries no section label.
-The Answers section has one card per question that carries a choice, a text or a note: the question number, its section, the question text, the chosen options (with the reader's own under Other) and the comments on single options.
+The Answers section has one card per question that carries a choice, a text or a comment: the question number, its section, the question text, the chosen options (with the reader's own under Other) and the comments on single options.
 A card with comments but no choice is marked "no choice yet".
 A question with nothing saved shows as a single muted line, "Question 1, open", and clicking a card or a line scrolls to the question card and flashes it.
 Answers saved for question cards that a revision has since removed are counted in one line at the end.
@@ -245,7 +245,7 @@ The panel lists no shortcuts itself: its Shortcuts link, next to Vim keys, opens
 
 ### Vim keys
 
-A small Vim mode works in the comment box, the general notes and the answer boxes of question cards (free text, Other, the optional note and the comments on options).
+A small Vim mode works in the comment box, the general notes and the answer boxes of question cards (free text, Other and the comments on options).
 It is on by default with a mouse or trackpad and off by default on a touch screen (`pointer: coarse`).
 With `vim_default = false` in the config, `tidemark new` and `tidemark lesson new` write `data-vim-default="off"` on the `<html>` element, which turns the default off on every device.
 The Vim keys item of the More menu, ticked while on, and the Vim keys checkbox in the panel switch it; both show the same setting, which the browser remembers for every page and which wins over the default.

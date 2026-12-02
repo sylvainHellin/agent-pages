@@ -9,13 +9,13 @@ Status: accepted
 
 ## 2026-12-02 - Choice cards take the reader's own options into the list and a comment on any option
 Why: Sylvain wants question cards to work like Amp's question UI and to answer with more than one option of his own, or say why one option is wrong, without writing it all into the card's note.
-Rule: Other stays as it is (Amp's question dialog has the same options plus Other with free text); Add to list beside its box, or Enter, moves the text into the list as an own option, chosen at once, a dashed row with Remove, and frees Other for the next one.
+Rule: Other is typed into its own row, as in Amp's question dialog (the same options plus Other with free text), and typing chooses it; Add to list beside the row, shown while it holds text, or Enter, moves the text into the list as an own option, chosen at once, a dashed row with Remove, and frees Other for the next one.
 Rule: text matching an option already there (value or label, any case, "(recommended)" ignored) chooses that option instead of adding it twice.
-Rule: every option row, preset, own or Other, has a Comment button beside it whose box is made on first use, under the row; comments live in the answer as `optNotes: {value: text}` (Other's as `otherNote`), own options as `added: [text]`, and all count as saved content but not as an answer.
+Rule: every option row, preset, own or Other, has a Comment button beside it whose box is made on first use, under the row, indented, smaller and in the page comments' tint (`--anno`) so it does not read as an option; radios and buttons sit in the middle of the row; comments live in the answer as `optNotes: {value: text}` (Other's as `otherNote`), own options as `added: [text]`, and all count as saved content but not as an answer.
 Rule: a card has no note field; a note saved before it went stays in the answer and the export, and Clear all removes it.
 Rule: the export marks a chosen own option `(own option)`, lists unchosen ones as `Own options not chosen: ...` and the comments under `Comments on options:`, Other's last; the review-round signature adds both only when set, so rounds exported before them still match.
 Rule: the Comment and Remove buttons are named by `title`, not `aria-label`, so a label lookup for an option finds the option alone.
-Rejected: a note field under the list beside the option comments (two places for one remark, and a different look); comment boxes on every row from the start (a card would carry three times the fields, and `data-other="false"` cards would gain boxes); Enter keeping its line break in the Other box (Shift+Enter does that now).
+Rejected: a note field under the list beside the option comments (two places for one remark, and a different look); a second box under Other shown once it is chosen (two steps for one answer); comment boxes on every row from the start (a card would carry three times the fields, and `data-other="false"` cards would gain boxes); Enter keeping its line break in the Other box (Shift+Enter does that now).
 Source: Sylvain's request through Jean-Claude, 2026-12-02.
 Status: accepted
 
@@ -31,7 +31,7 @@ Status: accepted
 
 ## 2026-12-02 - Choice cards offer Other with the reader's own option, and the recommended option shows in the accent colour
 Why: Sylvain wants to answer outside a card's list without writing it into the note, and to see the recommended option at a glance.
-Rule: every single and multi card ends its list with Other; choosing it shows a short box, saved as the answer's `other` field next to `choice`, and the export reports it as `Other: <text>` (in a multi card, after the ticked options); an Other with text counts as answered, also in review-sync's merge.
+Rule: every single and multi card ends its list with Other, a row the reader types into, saved as the answer's `other` field next to `choice`, and the export reports it as `Other: <text>` (in a multi card, after the ticked options); an Other with text counts as answered, also in review-sync's merge.
 Rule: `data-other="false"` on a card leaves Other out.
 Rule: the first "(recommended)" in an option's text, or `data-recommended` on its `li`, shows as "(recommended)" in `--accent`, and the row looks like the others; the page text stays as written, so a page's revision hash does not change.
 Rejected: a fill or badge on the recommended row (too heavy beside the checked state's fill); a coloured stripe on one side of the row (Sylvain wants that style nowhere); matching "(recommended)" only at the end of the option (existing pages also write "X (recommended): why").
