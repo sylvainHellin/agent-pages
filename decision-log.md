@@ -1,5 +1,12 @@
 # Decision log
 
+## 2026-12-02 - A change to report.js is checked in a Chrome-engine browser and in Safari, and the Firefox-engine check is dropped
+Why: the Mac has no Firefox-engine browser, so the README asked for a check that nobody could run.
+Rule: the check runs in Ardia or Chrome and in Safari; Safari does not load the template's `file://` links for a page opened from disk, so it is checked there on a bundled copy or through the server.
+Rejected: installing a Firefox-engine browser for the check (Sylvain chose the run without an install).
+Source: Sylvain's answer in the Mac round artifact of 2026-12-01, through Jean-Claude, 2026-12-02; the browser run is in PERSO-153.
+Status: accepted
+
 ## 2026-12-02 - Choice cards take the reader's own options into the list and a comment on any option
 Why: Sylvain wants question cards to work like Amp's question UI and to answer with more than one option of his own, or say why one option is wrong, without writing it all into the card's note.
 Rule: Other stays as it is (Amp's question dialog has the same options plus Other with free text); Add to list beside its box, or Enter, moves the text into the list as an own option, chosen at once, a dashed row with Remove, and frees Other for the next one.

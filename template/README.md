@@ -5,7 +5,7 @@ Its default look is the Basenord palette (Palette D) with Inter and Inter Displa
 
 A page carries only content.
 All styling lives in `report.css` (fonts embedded) and one theme stylesheet, and `report.js` builds the top bar, outline, search, question controls and comment panel when the page loads.
-Report pages link these files by absolute `file://` path to this folder, so they open from disk on the machine that holds the repo with no build step and no network access; the server rewrites those links for the browsers it serves, and `bundle.py` makes a self-contained copy for anyone else.
+Report pages link these files by absolute `file://` path to this folder, so they open from disk in a Chrome-engine browser on the machine that holds the repo with no build step and no network access; Safari does not load those links for a page opened from disk and needs the server or the bundled copy; the server rewrites those links for the browsers it serves, and `bundle.py` makes a self-contained copy for anyone else.
 Lesson pages link them as `../_assets/`, a symlink in the lessons folder to this folder, which the server also serves at `/lessons/_assets/`.
 
 This README is the reference for the template itself; how an agent writes a good page (when to write one, structure, question cards, figures, the round trip) is the skill in `../skills/tidemark/`.
@@ -29,7 +29,7 @@ This README is the reference for the template itself; how an agent writes a good
 - `example.html`: the skeleton filled with real content and two question cards.
 - `docs/`: the change-tracking design page with its figure source, and `demo.html`, which shows the change marks on one file (`?v=1`, then `?v=2`).
 
-Verify a change to `report.js` in a Firefox-engine browser (Zen, Firefox) as well as Chrome: Firefox keeps localStorage per `file://` page, so anything stored across pages behaves differently there.
+Verify a change to `report.js` in a Chrome-engine browser (Ardia, Chrome) and in Safari, there on a bundled copy or through the server.
 
 ## Themes
 
@@ -285,7 +285,7 @@ The browser keeps the text of the version the reader last read, and a revised pa
   A changed or new block gets a bar in the left gutter, accent for changed and green for new; removed blocks show as a red minus chip where they were, and clicking it shows their text.
 - The outline shows a change count per section, and when the reference was marked read (not a first-visit reference) and something changed, sections without any change collapse on load; folds the reader set on this exact version win.
 - The top bar group appears only when there are changes: the diff button with the count shows or hides every mark for a clean view (`d`), the arrows step through the changes (`]` and `[`, hidden below 720 px), and the double check marks the version as read.
-- A version counts as read on a successful export or on Mark read; both store the current text as the new baseline and remove the marks.
+- A version counts as read on a successful export or on Mark as read; both store the current text as the new baseline and remove the marks.
 - The first visit stores the page as baseline and marks nothing.
 - Struck-through words are display only: search, comment quotes, selectors and the export ignore them, and the page revision is hashed before they are added.
 - The baseline sits in localStorage under `bn-read:<doc-id>`, per browser and device; `bn-read-lru` keeps the 40 most recently opened pages and evicts the oldest, since Chrome shares one storage across all `file://` pages.
