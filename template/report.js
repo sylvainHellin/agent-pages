@@ -3203,7 +3203,10 @@
             if (b && b.value.trim()) { if (v === OTHER) a.otherNote = b.value; else on[live(v)] = b.value; }
             if (e && e !== r.plain) ed[v] = r.edit.value;
           });
-          editKeys(answers[id]).forEach(function (v) { if (!rows[v]) ed[v] = answers[id].edits[v]; }); // a revision took its option away
+          /* a revision took its option away; an own option's name gone from the card was renamed or removed instead */
+          var was = answers[id] || {}, gone = function (v) { return !rows[v] && (was.added || []).indexOf(v) === -1; };
+          optNoteKeys(was).filter(gone).forEach(function (v) { on[v] = was.optNotes[v]; });
+          editKeys(was).filter(gone).forEach(function (v) { ed[v] = was.edits[v]; });
           if (Object.keys(on).length) a.optNotes = on;
           if (Object.keys(ed).length) a.edits = ed;
           if (answers[id] && answers[id].note) a.note = answers[id].note; // a card note saved before the note field went

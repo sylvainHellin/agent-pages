@@ -399,6 +399,7 @@ class QuestionCards(Browser):
         md = self.export()
         self.assertIn("- Delta prime (own option)\n", md)
         self.assertIn("- Gamma: Cheap\n- Delta prime (own option): Mine", md)
+        self.assertEqual(md.count(": Mine"), 1, "the comment is not left behind under a name typed on the way")
         self.open(p)
         t = self.card("tools")
         self.assertTrue(t.get_by_label("Delta prime", exact=True).is_checked(), "a rename survives a reload")
@@ -730,6 +731,8 @@ class QuestionCards(Browser):
         self.page.keyboard.type("s")
         self.assertTrue(gamma.is_checked(), "typing in an option's text chooses it")
         gamma.uncheck()
+        t.get_by_role("button", name="Comment on Gamma").click()
+        t.get_by_role("textbox", name="Comment on Gamma").fill("Only if it is free")
 
         self.open(p)
         pb = self.card("queue").locator("textarea[title^='Edit Postgres queue table']")
@@ -740,6 +743,8 @@ class QuestionCards(Browser):
         self.card("tools").get_by_label("Alpha", exact=True).check()
         self.assertIn('Edited options not chosen: Gamma rays (edited from "Gamma")', self.export(),
                       "an edit of an option the revision removed stays in the export, also after a new choice")
+        self.assertIn('Comments on options:\n- Gamma rays (edited from "Gamma"): Only if it is free', self.export(),
+                      "and so does a comment on it")
 
         r = self.write(sections(self.MULTI), "q-edit-round", "round.html")
         self.open(r)
