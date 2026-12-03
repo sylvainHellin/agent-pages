@@ -216,7 +216,7 @@ class QuestionCards(Browser):
     MARKUP = ("<div class='question' data-id='docs' data-type='multi'><p class='q-text'>Which?</p>"
               "<ul><li data-value='alpha'>Use <code>alpha</code> and see <a href='#alpha-docs'>the docs</a></li>"
               "<li>Beta</li><li data-value='guide'><a href='#guide'>The guide</a></li>"
-              "<li data-value='staging'>Use staging<br>Then run checks</li><li>Ship it<br>Tell the team</li></ul></div>")
+              "<li data-value='staging'>Use staging<br>Then run checks</li></ul></div>")
 
     def card(self, qid: str):
         return self.page.locator(f".question[data-id='{qid}']")
@@ -781,8 +781,7 @@ class QuestionCards(Browser):
         self.assertIn('- Alpha two (edited from "Alpha")', self.export(), "an edit made after an export is not swept")
 
     def test_option_text_with_markup_shows_rendered_until_clicked(self):
-        p = self.write(sections(self.MARKUP), "q-markup")
-        self.open(p)
+        self.open(self.write(sections(self.MARKUP), "q-markup"))
         d = self.card("docs")
         d.get_by_role("link", name="the docs").click()
         self.assertEqual(self.page.evaluate("location.hash"), "#alpha-docs", "a link in an option still follows")
@@ -830,17 +829,6 @@ class QuestionCards(Browser):
         sb.press("Enter")
         self.assertIn('- Use staging only (edited from "Use staging Then run checks") [staging]', self.export())
 
-        # an answer saved when a line break vanished from the key an option without data-value takes from its text
-        self.page.evaluate("""() => { const k = 'anno:q-markup:answers', a = JSON.parse(localStorage.getItem(k));
-            a.docs.choice.push('Ship itTell the team'); a.docs.optNotes = { 'Ship itTell the team': 'Friday' };
-            localStorage.setItem(k, JSON.stringify(a)); }""")
-        self.open(p)
-        d = self.card("docs")
-        self.assertTrue(d.locator("li.q-opt").nth(4).locator("input").is_checked(), "it still loads")
-        md = self.export()
-        self.assertIn("- Ship it Tell the team\n", md)
-        self.assertIn("- Ship it Tell the team: Friday", md)
-
     def test_other_can_be_switched_off_per_card(self):
         self.open(self.write(sections(self.CLOSED), "q-closed"))
         self.assertEqual(self.card("yesno").locator("input").count(), 2)
@@ -861,6 +849,18 @@ class QuestionCards(Browser):
         self.assertNotIn(False, edges, "no row has a coloured edge on one side")
         self.card("tools").get_by_label("Beta").check()
         self.assertIn("- Beta (recommended)", self.export(), "the export says the reader took the recommended option")
+
+        p = self.write(sections(self.MULTI.replace("<li data-recommended>Beta</li>", "<li data-recommended>Beta (recommended)</li>")),
+                       "q-rec-dropped", "dropped.html")
+        self.open(p)
+        p.write_text(page_html(sections(self.MULTI), "q-rec-dropped"))  # the revision drops the words, data-recommended stays
+        self.open(p)
+        beta = self.card("tools").locator("li.q-opt").nth(1)
+        self.assertEqual(beta.locator(".bn-del").count(), 1, "the change view shows the deleted marker")
+        self.assertEqual(beta.locator(".q-rec-tag:visible").count(), 1, "data-recommended still marks the option")
+        self.assertEqual(beta.locator(".q-opt-btn").get_attribute("title"), "Comment on Beta (recommended)")
+        beta.locator("input").check()
+        self.assertIn("- Beta (recommended) [Beta]", self.export())
 
 
 class ItemState(Browser):

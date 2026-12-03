@@ -2664,11 +2664,12 @@
       } else if (k === 'Escape' && e.target === notesTa) openDrawer(false);
     });
 
-    /* The recommended option: its first "(recommended)" goes into a marker in the accent colour (the text stays as
-       written, so the revision hash does not change); data-recommended on an option without it adds the marker. */
+    /* The recommended option: its first "(recommended)", the change view's deleted words aside, goes into a marker in
+       the accent colour (the text stays as written, so the revision hash does not change); data-recommended on an
+       option without it adds the marker. */
     function markRecommended(li) {
       var walk = document.createTreeWalker(li, NodeFilter.SHOW_TEXT), t, m;
-      while ((t = walk.nextNode()) && !(m = /\(recommended\)/i.exec(t.nodeValue))) {}
+      while ((t = walk.nextNode()) && (t.parentNode.closest('.bn-del') || !(m = /\(recommended\)/i.exec(t.nodeValue)))) {}
       if (t) {
         var tag = el('span', 'q-rec-tag'), rest = t.splitText(m.index);
         rest.splitText(m[0].length);
@@ -2783,9 +2784,6 @@
       box.insertBefore(meta, box.firstChild);
       var inputs = [], ta = null, other = null, otherBox = null, oli = null, labels = {};
       var rows = {}, added = [];
-      /* the key an option without data-value had while a line break in its text ran its words together, or the change
-         view's deleted words were part of it */
-      var oldKeys = {};
       /* A one-line box (Other, a comment on an option) grows with its text, also when its row narrows: a resized
          window, a phone turned upright. */
       function fitBox(t) {
@@ -3106,7 +3104,6 @@
       if (type !== 'text') {
         [].slice.call(opts.children).forEach(function (li) {
           var text = plainText(li, null, null, true), value = li.getAttribute('data-value') || text;
-          if (value === text && norm(li.textContent) !== text) oldKeys[norm(li.textContent)] = text;
           markRecommended(li);
           labels[value] = plainText(li, null, null, true);
           var inp = makeInput(value);
@@ -3226,12 +3223,6 @@
       }
       q.load = function () {
         var a = answers[id] || {};
-        Object.keys(oldKeys).forEach(function (o) { // an answer saved under such a key moves to the option's key now
-          var k = oldKeys[o];
-          if (rows[o]) return;
-          if (a.choice) a.choice = a.choice.map(function (v) { return v === o ? k : v; });
-          [a.optNotes, a.edits].forEach(function (m) { if (m && o in m && !(k in m)) { m[k] = m[o]; delete m[o]; } });
-        });
         if (ta) ta.value = a.text || '';
         added.slice().forEach(removeOwn);
         if (type !== 'text') (a.added || []).forEach(addOwn);
