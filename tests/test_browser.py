@@ -541,6 +541,10 @@ class QuestionCards(Browser):
         self.page.click("#out")
         self.page.wait_for_timeout(100)
         self.assertEqual(frame.locator("li.q-added").count(), 1, "nor is it leaving an own option's box: emptied, it stays")
+        frame.get_by_label("Other", exact=True).click()  # back in the frame, a click elsewhere leaves the box
+        self.page.wait_for_timeout(100)
+        self.assertEqual(frame.locator("li.q-added").count(), 0, "the emptied option goes then")
+        self.assertTrue(frame.get_by_label("Other", exact=True).is_checked(), "and the click lands on Other, which moved up")
 
     def test_comment_on_any_option(self):
         """Each option, preset or own, takes a comment of its own, kept apart from the card's note and its choice."""
@@ -643,6 +647,17 @@ class QuestionCards(Browser):
         self.assertFalse(foot.is_visible())
         self.assertIn('Selected: RQ Valkey with Redis (edited from "RQ with Redis")\n', self.export())
         self.assertEqual(self.search(q, "valkey"), 1, "the page search finds the edited text")
+        q.get_by_text("RQ Valkey with Redis").click()
+        box.press("Enter")
+        self.assertEqual([q.locator("mark.bn-hit").count(), self.page.text_content("#bn-count")], [1, "1/1"],
+                         "opened and left unchanged, the hit stays")
+        q.get_by_text("RQ Valkey with Redis").click()
+        box.fill("RQ Valkyrie with Redis")
+        box.press("Enter")
+        self.assertEqual(self.page.text_content("#bn-count"), "0", "a changed text refreshes the search")
+        q.get_by_text("RQ Valkyrie with Redis").click()
+        box.fill("RQ Valkey\nwith Redis")
+        box.press("Enter")
         self.assertEqual(self.search(q, "RQ with Redis"), 0, "and not the original it replaces")
         self.page.fill("#bn-q", "")
         ob = q.get_by_role("textbox", name="Your own option")
@@ -695,9 +710,13 @@ class QuestionCards(Browser):
         gamma.uncheck()
         self.assertEqual(self.page.text_content("#bn-q-n"), "1/2", "an edit alone does not answer the card")
         self.assertIn('No choice.\n\nEdited options not chosen: Gamma ray (edited from "Gamma")', self.export())
+        self.assertEqual(t.get_by_label("Gamma ray", exact=True).count(), 1, "the checkbox is named by the shown text alone")
         t.get_by_text("Gamma ray").click()
         self.assertTrue(gamma.is_checked(), "a click on the edited text chooses the option again")
-        gb.fill("Gamma rays")
+        gamma.evaluate("i => { i.checked = false; }")  # unticked while its box is open, as a reload from another tab does
+        self.page.keyboard.press("End")
+        self.page.keyboard.type("s")
+        self.assertTrue(gamma.is_checked(), "typing in an option's text chooses it")
         gamma.uncheck()
 
         self.open(p)

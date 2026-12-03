@@ -1140,7 +1140,7 @@
     /* Search */
     var box = $('bn-search'), input = $('bn-q'), countEl = $('bn-count'), filterBtn = $('bn-filter');
     var groups = [], cur = -1, timer = null, lastQ = '', filtering = false, MAXHITS = 1500;
-    var SKIP = 'script, style, textarea, svg, noscript, .bn-copy, .bn-nosearch, .q-meta, .q-foot, .bn-del, .q-opt-text [hidden]';
+    var SKIP = 'script, style, textarea, svg, noscript, .bn-copy, .bn-nosearch, .q-meta, .q-foot, .bn-del, .q-orig';
     function fold(ch) {
       var c = ch.normalize ? ch.normalize('NFD').charAt(0) : ch;
       return c.toLowerCase().charAt(0);
@@ -1183,7 +1183,9 @@
       mid.parentNode.insertBefore(m, mid); m.appendChild(mid);
       return m;
     }
-    function run(qRaw) {
+    /* stay: the page changed under an open search (an option's text edited); keep the current hit's place, no scroll */
+    function run(qRaw, stay) {
+      var was = cur;
       clearHits();
       var q = '', prev = true, i, ch;
       qRaw = String(qRaw).trim();
@@ -1210,6 +1212,11 @@
       }
       if (filtering) applyFilter();
       updateToc();
+      if (stay) {
+        cur = Math.max(0, Math.min(was, groups.length - 1));
+        if (groups.length) groups[cur].forEach(function (m) { m.classList.add('current'); });
+        render(); return;
+      }
       var y = barH();
       cur = 0;
       for (i = 0; i < groups.length; i++) {
@@ -1287,6 +1294,7 @@
     });
     var api = {
       run: run,
+      refresh: function () { if (lastQ) run(input.value, true); },
       next: function () { go(cur + 1); },
       prev: function () { go(cur - 1); },
       filter: function (on) { if (!!on !== filtering) filterBtn.click(); },
@@ -2859,6 +2867,7 @@
         });
       }
       function openEdit(r, at) {
+        r.opened = r.edit.value; // the text at rest: leaving with another one refreshes an open search
         showEdit(r, true);
         r.edit.focus();
         r.edit.setSelectionRange(at, at);
@@ -2875,8 +2884,8 @@
         r.inp.checked = true;
         r.inp.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      /* An option's text as plain text for its box: what shows, without "(recommended)", the change view's deleted
-         words or an original an edit replaces, a line break (br) as a space, whitespace collapsed; with a caret point
+      /* An option's text as plain text for its box: what shows, without "(recommended)" or the change view's deleted
+         words, a line break (br) as a space, whitespace collapsed; with a caret point
          (node, offset), only the text before it. */
       function plainText(span, node, off) {
         var to = null, raw = '', walk = document.createTreeWalker(span, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), n, s, br;
@@ -2884,7 +2893,7 @@
         while ((n = walk.nextNode())) {
           br = n.nodeName === 'BR';
           if (n.nodeType !== 3 && !br) continue;
-          s = (br ? n : n.parentNode).closest('.q-rec-tag, .bn-del, [data-bn-ui], [hidden]');
+          s = (br ? n : n.parentNode).closest('.q-rec-tag, .bn-del, [data-bn-ui]');
           s = s && s !== span && span.contains(s) ? s : null;
           if (to && n === node) { if (!s) raw += n.nodeValue.slice(0, off); break; }
           if (to && !to.isPointInRange(n, br ? 0 : n.length)) break;
@@ -2933,11 +2942,28 @@
         t.addEventListener('input', function () { if (t.value.trim()) choose(r); storeOne(); });
         t.addEventListener('blur', function (e) {
           var press = pressing, go = function () {
-            if (document.hasFocus() && document.activeElement !== t) leaveEdit(r, press ? toggled : null, press ? null : e.relatedTarget || document.activeElement);
+            if (document.activeElement === t) return;
+            if (!document.hasFocus()) away(r);
+            else leaveEdit(r, press ? toggled : null, press ? null : e.relatedTarget || document.activeElement);
           };
           if (press || e.relatedTarget) whenReleased(go);
           else setTimeout(go, 0); // a blur with no press may be the frame or window losing focus
         });
+      }
+      /* Focus left the page or its frame with the box open: the reader's first press back in the page, or focus coming
+         back elsewhere, leaves it then, through the press machinery as a blur would, so that press lands where aimed.
+         mousedown, not pointerdown: the press machinery settles the work of a press at the mousedown after it. */
+      function away(r) {
+        var back = function () {
+          document.removeEventListener('mousedown', back, true);
+          document.removeEventListener('focusin', back, true);
+          var press = pressing;
+          whenReleased(function () {
+            if (document.activeElement !== r.edit) leaveEdit(r, press ? toggled : null, press ? null : document.activeElement);
+          });
+        };
+        document.addEventListener('mousedown', back, true);
+        document.addEventListener('focusin', back, true);
       }
       function showEdit(r, on) {
         r.span.hidden = on;
@@ -2946,18 +2972,20 @@
         fitBox(r.edit);
       }
       /* At rest a proposed option shows its own text, or its edit as plain text in its place, "(recommended)" after
-         it; the original stays in the row, hidden, for when the edit goes. */
+         it; the original waits in a hidden span of the row, outside the label so it does not name the option, for
+         when the edit goes. */
       function paint(r) {
-        var e = norm(r.edit.value) !== r.plain ? r.edit.value : '';
-        if (r.own || (!e && !r.shown)) return;
-        if (!r.shown) {
-          r.orig = el('span');
-          while (r.span.firstChild) r.orig.appendChild(r.span.firstChild);
+        var e = norm(r.edit.value) !== r.plain ? r.edit.value : '', s = r.span;
+        if (r.own || (!e && !r.orig)) return;
+        if (!r.orig) {
+          r.orig = el('span', 'q-orig'); r.orig.hidden = true;
+          r.li.appendChild(r.orig);
           r.shown = el('span', 'q-edited');
-          r.span.appendChild(r.orig); r.span.appendChild(r.shown);
         }
-        r.orig.hidden = !!e;
-        r.shown.hidden = !e;
+        if (e && !r.shown.parentNode) { while (s.firstChild) r.orig.appendChild(s.firstChild); s.appendChild(r.shown); }
+        else if (!e && r.shown.parentNode) { s.removeChild(r.shown); while (r.orig.firstChild) s.appendChild(r.orig.firstChild); }
+        if (r.painted === e) return; // unchanged, so a search hit in it stays
+        r.painted = e;
         r.shown.textContent = e;
         if (e && r.rec) { r.shown.appendChild(document.createTextNode(' ')); r.shown.appendChild(el('span', 'q-rec-tag', '(recommended)')); }
       }
@@ -2989,6 +3017,7 @@
           showEdit(r, false);
           paint(r);
         }
+        if ((rows[r.value] === r ? r.edit.value : null) !== r.opened && window.bnSearch) bnSearch.refresh(); // its hits moved
         storeOne();
       }
       function showOptNote(value, on) {
