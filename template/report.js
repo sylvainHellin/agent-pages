@@ -3205,8 +3205,10 @@
             if (b && b.value.trim()) { if (v === OTHER) a.otherNote = b.value; else on[live(v)] = b.value; }
             if (e && e !== r.plain) ed[v] = r.edit.value;
           });
-          /* a revision took its option away; an own option's name gone from the card was renamed or removed instead */
-          var was = answers[id] || {}, gone = function (v) { return !rows[v] && (was.added || []).indexOf(v) === -1; };
+          /* a revision took its option away; an own option's name gone from the card was renamed or removed instead, and
+             a key a row has or is being renamed to belongs to that row, its own comment winning */
+          var was = answers[id] || {}, held = q.values().concat(q.values().map(live));
+          var gone = function (v) { return held.indexOf(v) === -1 && (was.added || []).indexOf(v) === -1; };
           optNoteKeys(was).filter(gone).forEach(function (v) { on[v] = was.optNotes[v]; });
           editKeys(was).filter(gone).forEach(function (v) { ed[v] = was.edits[v]; });
           if (Object.keys(on).length) a.optNotes = on;

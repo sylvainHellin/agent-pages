@@ -216,7 +216,7 @@ class QuestionCards(Browser):
     MARKUP = ("<div class='question' data-id='docs' data-type='multi'><p class='q-text'>Which?</p>"
               "<ul><li data-value='alpha'>Use <code>alpha</code> and see <a href='#alpha-docs'>the docs</a></li>"
               "<li>Beta</li><li data-value='guide'><a href='#guide'>The guide</a></li>"
-              "<li data-value='staging'>Use staging<br>Then run checks</li></ul></div>")
+              "<li data-value='staging'>Use staging<br>Then run checks</li><li>Ship it<br>Tell the team</li></ul></div>")
 
     def card(self, qid: str):
         return self.page.locator(f".question[data-id='{qid}']")
@@ -767,6 +767,19 @@ class QuestionCards(Browser):
                       "an edit of an option the revision removed stays in the export, also after a new choice")
         self.assertIn('Comments on options:\n- Gamma rays (edited from "Gamma"): Only if it is free', self.export(),
                       "and so does a comment on it")
+        t = self.card("tools")
+        ob = t.get_by_role("textbox", name="Your own option")
+        ob.fill("Zed")
+        ob.press("Enter")
+        t.get_by_role("button", name="Comment on Zed").click()
+        t.get_by_role("textbox", name="Comment on Zed").fill("Mine too")
+        t.get_by_text("Zed", exact=True).click()
+        t.get_by_role("textbox", name="Edit Zed").fill("Gamma")
+        self.open(p)  # before leaving the box: the draft holds the own option under the removed option's key
+        md = self.export()
+        self.assertIn("- Gamma (own option): Mine too", md, "an own option taking a removed option's key keeps its comment")
+        self.assertNotIn("Only if it is free", md, "and the removed option's comment and edit go")
+        self.assertNotIn("Gamma rays", md)
 
         r = self.write(sections(self.MULTI), "q-edit-round", "round.html")
         self.open(r)
@@ -781,7 +794,8 @@ class QuestionCards(Browser):
         self.assertIn('- Alpha two (edited from "Alpha")', self.export(), "an edit made after an export is not swept")
 
     def test_option_text_with_markup_shows_rendered_until_clicked(self):
-        self.open(self.write(sections(self.MARKUP), "q-markup"))
+        p = self.write(sections(self.MARKUP), "q-markup")
+        self.open(p)
         d = self.card("docs")
         d.get_by_role("link", name="the docs").click()
         self.assertEqual(self.page.evaluate("location.hash"), "#alpha-docs", "a link in an option still follows")
@@ -828,6 +842,18 @@ class QuestionCards(Browser):
         sb.fill("Use staging only")
         sb.press("Enter")
         self.assertIn('- Use staging only (edited from "Use staging Then run checks") [staging]', self.export())
+
+        ship = d.locator("li.q-opt").nth(4)  # a line break and no data-value: the key has the space too
+        ship.locator("input").check()
+        ship.locator(".q-opt-btn").click()
+        ship.locator("textarea.q-opt-note").fill("Friday")
+        self.open(p)
+        ship = self.card("docs").locator("li.q-opt").nth(4)
+        self.assertTrue(ship.locator("input").is_checked(), "the choice survives a reload")
+        self.assertEqual(ship.locator("textarea.q-opt-note").input_value(), "Friday", "and the comment")
+        md = self.export()
+        self.assertIn("- Ship it Tell the team\n", md)
+        self.assertIn("- Ship it Tell the team: Friday", md)
 
     def test_other_can_be_switched_off_per_card(self):
         self.open(self.write(sections(self.CLOSED), "q-closed"))
