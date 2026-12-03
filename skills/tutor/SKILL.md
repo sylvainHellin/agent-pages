@@ -52,7 +52,7 @@ A lesson is a page of the `tidemark` skill: read its `SKILL.md` and `figures.md`
 
 ## 4. Hand over and the round trip
 
-- Give the link `tidemark lesson new` printed, which opens the lesson in the library app, or open the page with `tidemark open`.
+- Give the link `tidemark lesson new` printed, which opens the lesson in the library app.
   Export writes to the clipboard only over HTTPS or on localhost; elsewhere it downloads a file.
 - Tell the user how to use it:
   select an unclear passage and comment on it, answer the recall cards without scrolling back, press Export and paste the result into the chat; after a revision, reload the same link.

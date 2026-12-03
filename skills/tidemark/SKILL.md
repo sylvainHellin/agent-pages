@@ -24,8 +24,8 @@ A page is an HTML file whose `<main>` holds only content; the shared template ad
    It records the current agent session (`$TIDEMARK_SESSION`, else pi's `$PI_SESSION_ID`, else Amp's `$AMP_CURRENT_THREAD_ID`; `--session <id>` when the harness exposes none) in `<meta name="tidemark-session">`, and Send to agent later delivers the reader's comments to that session.
    In a pi subagent it records the session that dispatched the subagent, never the subagent's own; a parent that writes pages through a subagent passes `TIDEMARK_SESSION=<its own $PI_SESSION_ID>` in the task to make that explicit.
 2. Replace everything inside `<main>`; leave `<head>` as it is, and add no `<style>`, `<script>`, wrapper divs or ids.
-3. `tidemark open <path>` opens it in the browser; the hand-over names the path.
-4. `tidemark url <path>` prints the server link of a page under a configured root; notes, mails and other devices get that link, never a `file://` path.
+3. `tidemark url <path>` prints the server link of a page under a configured root; the hand-over, notes, mails and other devices get that link, never a `file://` path.
+4. Leave opening the page to the reader: `tidemark open <path>` is for a person at the keyboard, since a tab that pops up unasked interrupts them.
 5. `uv run REPO/template/bundle.py <page.html>` writes a self-contained copy for someone without the repo, with fonts and local images inline; `--pdf` also prints it to PDF.
 
 ## Structure
