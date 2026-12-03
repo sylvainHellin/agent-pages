@@ -237,7 +237,7 @@ class QuestionCards(Browser):
         box.fill("Kafka on the old cluster")
         md = self.export()
         self.assertIn("Selected: Other: Kafka on the old cluster", md)
-        self.assertIn("Selected:\n- Alpha\n- Other: Delta", md)
+        self.assertIn("Selected:\n- Alpha\n- Delta (own option)", md, "leaving Other's row adds its text to the list")
         self.assertEqual(self.page.text_content("#bn-q-n"), "2/2")
 
         self.open(p)
@@ -251,7 +251,7 @@ class QuestionCards(Browser):
         self.assertNotIn("Kafka", md, "a single choice drops the own option once another one is chosen")
 
     def test_reader_adds_own_options_to_the_list(self):
-        """Other's text goes into the list as an option of its own (Add to list, or Enter), chosen at once; the box
+        """Other's text goes into the list as an option of its own (on leaving the row, or Enter), chosen at once; the box
         clears for the next one. Own options stay on the card after another choice, survive a reload, and can be removed."""
         p = self.write(sections(self.SINGLE + self.MULTI), "q-added")
         self.open(p)
@@ -260,11 +260,11 @@ class QuestionCards(Browser):
         t.get_by_label("Other", exact=True).check()
         box = t.get_by_role("textbox", name="Your own option")
         box.fill("Delta")
-        t.get_by_role("button", name="Add to list").click()
+        t.locator(".q-text").click()
         self.assertTrue(t.get_by_label("Delta", exact=True).is_checked(), "the added option is chosen")
         self.assertFalse(t.get_by_label("Other", exact=True).is_checked(), "Other is free again for the next one")
         self.assertEqual(box.input_value(), "")
-        self.assertFalse(t.get_by_role("button", name="Add to list").is_visible(), "Add to list shows only with text")
+        self.assertEqual(t.get_by_role("button", name="Add to list").count(), 0, "no button: leaving the row adds it")
         t.get_by_label("Other", exact=True).check()
         box.fill("Epsilon")
         box.press("Enter")
@@ -294,7 +294,15 @@ class QuestionCards(Browser):
         self.assertEqual(q.get_by_label("Kafka", exact=True).count(), 0)
         self.assertNotIn("Kafka", self.export())
 
-        t.get_by_role("textbox", name="Your own option").fill("Zeta")  # Add to list shows beside Other's row
+        box = t.get_by_role("textbox", name="Your own option")
+        box.fill("Zeta")
+        t.get_by_role("button", name="Comment on Other").click()
+        self.assertEqual(box.input_value(), "Zeta", "Other's Comment button keeps the text in its row")
+        t.get_by_role("textbox", name="Comment on Other").fill("Cheapest")
+        t.get_by_role("textbox", name="Comment on Other").press("Control+Enter")
+        self.assertTrue(t.get_by_label("Zeta", exact=True).is_checked(), "leaving the row adds the text")
+        self.assertEqual(t.get_by_role("textbox", name="Comment on Zeta").input_value(), "Cheapest", "its comment goes with it")
+        self.assertFalse(t.get_by_role("textbox", name="Comment on Other").is_visible())
         for name in ("Delta", "Other"):
             t.get_by_role("button", name="Comment on " + name).click()
             note = t.get_by_role("textbox", name="Comment on " + name)
@@ -302,6 +310,123 @@ class QuestionCards(Browser):
                 "b => [b.getBoundingClientRect().right, b.parentNode.querySelector('label').getBoundingClientRect().right]")
             self.assertAlmostEqual(edges[0], edges[1], delta=0.5, msg=f"{name}'s comment box ends where its row ends")
             note.press("Control+Enter")
+
+    def test_a_click_that_leaves_a_box_lands_where_aimed(self):
+        """Leaving a box hides its Vim line and moves Other's text into the list, so rows below move; the click that
+        left the box still lands on what it was aimed at."""
+        self.open(self.write(sections(self.SINGLE + self.MULTI), "q-click"))
+        q, t = self.card("queue"), self.card("tools")
+        q.get_by_role("button", name="Comment on RQ with Redis").click()
+        q.get_by_role("button", name="Comment on Other").click()
+        self.assertTrue(q.get_by_role("textbox", name="Comment on Other").is_visible(), "the lower Comment button got the click")
+        q.get_by_role("textbox", name="Your own option").fill("Kafka")
+        t.get_by_label("Alpha", exact=True).click()
+        self.assertTrue(t.get_by_label("Alpha", exact=True).is_checked(), "the option on the next card got the click")
+        self.assertTrue(q.get_by_label("Kafka", exact=True).is_checked())
+
+        q.get_by_role("textbox", name="Your own option").fill("Pulsar")
+        q.get_by_text("RQ with Redis").click()
+        self.assertTrue(q.get_by_label("RQ with Redis").is_checked(), "a preset clicked on the same card stays chosen")
+        self.assertFalse(q.get_by_label("Pulsar", exact=True).is_checked(), "the draft is kept, not chosen")
+
+        box = q.get_by_role("textbox", name="Your own option")
+        box.fill("Zeta")
+        q.get_by_role("textbox", name="Comment on Other").fill("Cheapest")  # still open from the first click
+        q.get_by_role("button", name="Comment on Other").click()
+        self.assertEqual(box.input_value(), "Zeta", "folding Other's comment keeps the draft in its row")
+        self.assertIn("- Other: Cheapest", self.export(), "and the comment stays on Other")
+
+        self.page.evaluate("""() => { const b = document.createElement('button'); b.id = 'probe'; b.textContent = 'Probe';
+            b.onclick = () => { window.mdAtClick = bn.review.markdown(); }; document.querySelector('main').append(b); }""")
+        box.fill("Yarn")
+        self.page.click("#probe")
+        md = self.page.evaluate("window.mdAtClick")
+        self.assertIn("Yarn (own option)", md, "a click that leaves Other sees the draft already in the list")
+        self.assertNotIn("Other: Yarn", md)
+
+        tb = t.get_by_role("textbox", name="Your own option")
+        tb.fill("alpha")
+        t.get_by_label("Alpha", exact=True).click()
+        self.page.wait_for_timeout(100)  # the move of Other's text runs just after the click
+        self.assertFalse(t.get_by_label("Alpha", exact=True).is_checked(), "a click that unticks the option it names wins")
+        tb.fill("beta")
+        t.get_by_text("Beta", exact=False).first.click()
+        self.assertTrue(t.get_by_label("Beta (recommended)", exact=True).is_checked(),
+                        "text naming an option, then a click on that option: it ends up chosen")
+        t.get_by_role("button", name="Comment on Other").click()
+        t.get_by_role("textbox", name="Comment on Other").fill("Free tier")
+        tb.fill("gamma")
+        t.get_by_role("button", name="Comment on Gamma").click()
+        self.page.wait_for_timeout(100)
+        self.assertTrue(t.get_by_role("textbox", name="Comment on Gamma").is_visible(), "the Comment it clicked stays open")
+        t.get_by_role("button", name="Comment on Other").click()
+        t.get_by_role("textbox", name="Comment on Other").fill("Again")
+        tb.fill("gamma")
+        t.get_by_role("button", name="Comment on Gamma").click()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(t.get_by_role("textbox", name="Comment on Gamma").count(), 0, "the Comment it clicked to fold stays folded")
+        self.assertIn("Again", self.export(), "and the comment moved to Gamma")
+
+        tb.fill("Omega")
+        tb.press("Enter")
+        tb.fill("omega")
+        t.get_by_role("button", name="Remove Omega").click()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(t.locator("li.q-added").count(), 0, "Remove on the option the text names removes it, not re-adds it")
+        self.assertEqual(tb.input_value(), "")
+
+        tb.fill("alpha")
+        t.get_by_label("Alpha", exact=True).hover()
+        self.page.mouse.down()
+        t.locator(".q-text").hover()
+        self.page.mouse.up()
+        self.page.wait_for_timeout(100)
+        self.assertTrue(t.get_by_label("Alpha", exact=True).is_checked(), "a press that never clicks Alpha: the text chooses it")
+
+    def test_a_link_in_the_option_the_text_names_is_not_a_toggle(self):
+        card = ("<div class='question' data-id='docs' data-type='multi'><p class='q-text'>Which?</p>"
+                "<ul><li>See <a href='#docs'>Alpha docs</a></li><li>Beta</li></ul></div>")
+        self.open(self.write(sections(card), "q-link"))
+        d = self.card("docs")
+        d.get_by_role("textbox", name="Your own option").fill("see alpha docs")
+        d.get_by_role("link", name="Alpha docs").click()
+        self.page.wait_for_timeout(100)
+        self.assertTrue(d.get_by_label("See Alpha docs").is_checked(), "the link does not tick or untick, so the text chooses it")
+
+    def test_only_the_press_that_leaves_other_can_untick_what_it_names(self):
+        """A toggle by keyboard just before (Space on Alpha), or by an earlier click, is not the reader unticking the
+        option Other's text names."""
+        self.open(self.write(sections(self.MULTI), "q-enter"))
+        t = self.card("tools")
+        t.get_by_label("Alpha", exact=True).check()
+        t.evaluate("""c => { [...c.querySelectorAll('input')].find(i => i.value === 'Alpha').click();
+            const b = c.querySelector('.q-other-text'); b.value = 'alpha'; b.dispatchEvent(new Event('input', {bubbles: true}));
+            b.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); }""")
+        self.assertTrue(t.get_by_label("Alpha", exact=True).is_checked(), "Enter on 'alpha' chooses Alpha")
+
+        t.get_by_role("textbox", name="Your own option").fill("alpha")  # Alpha ticked, Other's text names it
+        t.evaluate("""async c => {
+            const a = [...c.querySelectorAll('input')].find(i => i.value === 'Alpha'), at = {bubbles: true, composed: true};
+            a.dispatchEvent(new MouseEvent('mousedown', at)); a.focus(); a.dispatchEvent(new MouseEvent('mouseup', at)); a.click();
+            a.dispatchEvent(new MouseEvent('mousedown', at));  // a double click: the second press begins
+            await new Promise(r => setTimeout(r, 0));          // the first press's work runs here at the latest
+            a.dispatchEvent(new MouseEvent('mouseup', at)); a.click(); }""")
+        self.page.wait_for_timeout(100)
+        self.assertTrue(t.get_by_label("Alpha", exact=True).is_checked(), "a double click on Alpha unticks and ticks it")
+
+    def test_leaving_a_framed_page_keeps_other_in_its_row(self):
+        """Focus leaving the page's frame, as to another window, is not leaving Other's row."""
+        p = self.write(sections(self.SINGLE), "q-frame")
+        (p.parent / "outer.html").write_text(f"<button id='out'>Out</button><iframe src='{p.name}' width='900' height='700'></iframe>")
+        self.page.goto((p.parent / "outer.html").as_uri())
+        frame = self.page.frame_locator("iframe")
+        frame.locator(".bn-bar").wait_for()
+        frame.get_by_role("textbox", name="Your own option").fill("Nu")
+        self.page.click("#out")
+        self.page.wait_for_timeout(100)
+        md = self.page.frames[1].evaluate("bn.review.markdown()")
+        self.assertIn("Other: Nu", md)
+        self.assertNotIn("Nu (own option)", md)
 
     def test_comment_on_any_option(self):
         """Each option, preset or own, takes a comment of its own, kept apart from the card's note and its choice."""
@@ -347,10 +472,14 @@ class QuestionCards(Browser):
         self.open(p)
         q = self.card("queue")
         self.assertEqual(q.get_by_placeholder("Note (optional)").count(), 0, "no note field under the list")
+        q.get_by_label("Other", exact=True).check()
+        q.get_by_role("textbox", name="Your own option").fill("Kafka")
+        q.get_by_role("textbox", name="Your own option").press("Enter")
         q.get_by_role("button", name="Comment on Other").click()
         q.get_by_role("textbox", name="Comment on Other").fill("Anything with a dead-letter queue")
         q.get_by_label("RQ with Redis").check()
-        self.assertIn("Selected: RQ with Redis\n\nComments on options:\n- Other: Anything with a dead-letter queue", self.export())
+        self.assertIn("Selected: RQ with Redis\n\nOwn options not chosen: Kafka\n\nComments on options:\n"
+                      "- Other: Anything with a dead-letter queue", self.export())
 
         self.open(p)
         q = self.card("queue")
@@ -359,9 +488,6 @@ class QuestionCards(Browser):
         q.get_by_role("button", name="Comment on Other").click()
         self.assertFalse(box.is_visible(), "the button folds a box with a comment in it too")
         self.assertIn("- Other: Anything with a dead-letter queue", self.export(), "folding keeps the comment")
-        q.get_by_label("Other", exact=True).check()
-        q.get_by_role("textbox", name="Your own option").fill("Kafka")
-        q.get_by_role("textbox", name="Your own option").press("Enter")
 
         for revised in (self.SINGLE.replace("data-type='single'", "data-type='single' data-other='false'"),
                         "<div class='question' data-id='queue' data-type='text'><p class='q-text'>Which queue?</p></div>"):

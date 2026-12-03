@@ -1571,6 +1571,28 @@
     var vim = makeVim(function () { return vimOn; });
 
     var questions = [], qVims = [], anchors = {}, orphan = {}, pop = null, popVim = null;
+    /* A press that takes focus from an answer box must land where it began: what leaving the box changes above the
+       pointer (its Vim line going, Other's text moving into the list) waits until the press is over. A click outside
+       the cards runs it once the click has its target and before any handler sees it (an export then has the draft in
+       the list); a click on a card, or a press without a click, runs it just after, so the card's own click (a toggle,
+       a Comment button) acts first and the move does not undo it. */
+    var pressing = false, afterPress = [], toggled = null; // toggled: the choice the press's click changed, while its work waits
+    function released() { var fs = afterPress; afterPress = []; fs.forEach(function (f) { f(); }); }
+    ['pointerdown', 'mousedown'].forEach(function (t) {
+      document.addEventListener(t, function () { // the last press's work first, with its toggle; then only this press's counts
+        released(); pressing = true; toggled = null;
+      }, true);
+    });
+    ['pointerup', 'mouseup', 'pointercancel'].forEach(function (t) {
+      document.addEventListener(t, function () { pressing = false; setTimeout(released, 0); }, true);
+    });
+    document.addEventListener('click', function (e) { if (!e.target.closest('.question')) released(); }, true);
+    document.addEventListener('change', function (e) {
+      if (e.target.type !== 'radio' && e.target.type !== 'checkbox') return;
+      toggled = e.target;
+      setTimeout(function () { toggled = null; }, 0); // after the work the press's release queued
+    }, true);
+    function whenReleased(f) { if (pressing) afterPress.push(f); else f(); }
     var heads = [].slice.call(main.querySelectorAll('h1, h2, h3, h4, h5, h6'));
 
     function save() { put(KEY, store.length ? store : null); }
@@ -2740,10 +2762,10 @@
       var chip = el('span', 'badge');
       meta.appendChild(chip);
       box.insertBefore(meta, box.firstChild);
-      var inputs = [], ta = null, other = null, otherBox = null, oli = null, addOwnBtn = null, labels = {};
+      var inputs = [], ta = null, other = null, otherBox = null, oli = null, labels = {};
       var rows = {}, added = [];
       /* A one-line box (Other, a comment on an option) grows with its text, also when its row narrows: a resized
-         window, a phone turned upright, Add to list showing beside Other. */
+         window, a phone turned upright. */
       function fitBox(t) {
         if (t.hidden) return;
         t.style.height = '';
@@ -2793,7 +2815,10 @@
         rows[value] = { li: li, inp: inp, btn: b, box: null };
         b.addEventListener('click', function () {
           var r = rows[value];
-          if (r.box && !r.box.hidden) { showOptNote(value, false); return; }
+          if (r.box && !r.box.hidden) {
+            if (document.activeElement === r.box) b.focus(); // focus stays in the row: folding Other's comment keeps its draft
+            showOptNote(value, false); return;
+          }
           showOptNote(value, true);
           r.box.focus();
         });
@@ -2843,7 +2868,10 @@
         rm.type = 'button';
         rm.innerHTML = ICON.close;
         rm.title = 'Remove ' + value;
-        rm.addEventListener('click', function () { removeOwn(value); storeOne(); });
+        rm.addEventListener('click', function () {
+          released(); // Other's text naming this option resolves first, so it is removed rather than added back
+          removeOwn(value); storeOne();
+        });
         li.insertBefore(rm, rows[value].btn.nextSibling);
         return value;
       }
@@ -2855,14 +2883,26 @@
         added.splice(added.indexOf(value), 1);
         delete rows[value]; delete labels[value];
       }
-      function commitOther() {
-        var v = addOwn(otherBox.value);
+      /* Other's text becomes an own option, chosen if Other was (a click on another option of a single card has
+         unchosen it), and a comment on Other goes with it. Text naming an option already there chooses it, unless the
+         click that left the row ticked or unticked that option: its own toggle wins. */
+      function commitOther(focus, pressToggled) {
+        var chosen = other.checked, v = addOwn(otherBox.value);
         if (!v) return;
-        rows[v].inp.checked = true;
+        if (chosen && pressToggled !== rows[v].inp) rows[v].inp.checked = true;
         other.checked = false;
         otherBox.value = '';
+        var ob = rows[OTHER].box;
+        if (ob && ob.value.trim()) { // into the option's box, open or folded as it is (a click may just have folded it)
+          var open = !rows[v].box || !rows[v].box.hidden;
+          showOptNote(v, true);
+          var nb = rows[v].box;
+          nb.value = nb.value.trim() ? nb.value + '\n' + ob.value : ob.value;
+          ob.value = '';
+          showOptNote(OTHER, false); showOptNote(v, open);
+        }
         showOther(); storeOne();
-        rows[v].inp.focus();
+        if (focus) rows[v].inp.focus();
       }
       if (type !== 'text') {
         [].slice.call(opts.children).forEach(function (li) {
@@ -2877,8 +2917,8 @@
           inputs.push(inp);
           optRow(li, value, inp);
         });
-        /* "Other": the reader's own option, typed into its own row (typing chooses it); Add to list (or Enter) moves
-           the text into the list as an own option and frees Other for the next one. data-other="false" leaves it out. */
+        /* "Other": the reader's own option, typed into its own row (typing chooses it); leaving the row (or Enter)
+           moves the text into the list as an own option and frees Other for the next one. data-other="false" leaves it out. */
         if (box.getAttribute('data-other') !== 'false') {
           oli = ui(el('li', 'q-other'));
           var olabel = el('label');
@@ -2888,23 +2928,30 @@
           other.setAttribute('aria-label', 'Other');
           otherBox = el('textarea', 'q-other-text');
           otherBox.rows = 1;
-          otherBox.placeholder = 'Other: your own option, Enter adds it to the list';
+          otherBox.placeholder = 'Other: type your own option';
           otherBox.setAttribute('aria-label', 'Your own option');
           olabel.appendChild(other); olabel.appendChild(otherBox);
-          addOwnBtn = el('button', 'anno-btn q-add', 'Add to list');
-          addOwnBtn.type = 'button';
-          addOwnBtn.addEventListener('click', commitOther);
           otherBox.addEventListener('keydown', function (e) {
             if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing) {
               e.preventDefault(); e.stopImmediatePropagation();
-              commitOther();
+              commitOther(true);
             }
           });
           oli.appendChild(olabel);
           opts.appendChild(oli);
           labels[OTHER] = 'Other';
           optRow(oli, OTHER, other);
-          oli.insertBefore(addOwnBtn, rows[OTHER].btn);
+          /* Other's text and its comment are one draft: the Comment button keeps focus in the row, and only leaving
+             the row (not to another window) adds the text to the list. */
+          rows[OTHER].btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+          oli.addEventListener('focusout', function (e) {
+            if (e.relatedTarget && oli.contains(e.relatedTarget)) return;
+            var press = pressing, go = function () {
+              if (document.hasFocus() && !oli.contains(document.activeElement)) commitOther(false, press ? toggled : null);
+            };
+            if (press || e.relatedTarget) whenReleased(go);
+            else setTimeout(go, 0); // a blur with no press may be the frame or window losing focus, known only once it has
+          });
         }
       } else {
         ta = ui(el('textarea', 'q-input'));
@@ -2924,6 +2971,10 @@
         foot.appendChild(ind); foot.appendChild(el('span', 'hint', 'Cmd+Enter done'));
         t.parentNode.insertBefore(foot, t.nextSibling);
         var v = vim.attach(t, ind);
+        t.addEventListener('blur', function () { // the line stays until the press that took focus is over
+          foot.classList.add('hold');
+          whenReleased(function () { foot.classList.remove('hold'); });
+        });
         qVims.push(v);
         t.addEventListener('keydown', function (e) {
           if (((e.metaKey || e.ctrlKey) && e.key === 'Enter') || (e.key === 'Escape' && !e.isComposing)) {
@@ -2959,7 +3010,6 @@
       }
       function showOther() {
         if (!other) return;
-        addOwnBtn.hidden = !otherBox.value.trim();
         fitBox(otherBox);
       }
       q.load = function () {
