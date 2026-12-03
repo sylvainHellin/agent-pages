@@ -1140,7 +1140,7 @@
     /* Search */
     var box = $('bn-search'), input = $('bn-q'), countEl = $('bn-count'), filterBtn = $('bn-filter');
     var groups = [], cur = -1, timer = null, lastQ = '', filtering = false, MAXHITS = 1500;
-    var SKIP = 'script, style, textarea, svg, noscript, .bn-copy, .bn-nosearch, .q-meta, .q-foot, .bn-del';
+    var SKIP = 'script, style, textarea, svg, noscript, .bn-copy, .bn-nosearch, .q-meta, .q-foot, .bn-del, .q-opt-text [hidden]';
     function fold(ch) {
       var c = ch.normalize ? ch.normalize('NFD').charAt(0) : ch;
       return c.toLowerCase().charAt(0);
@@ -2839,20 +2839,30 @@
         });
         if (!span) return;
         span.classList.add('q-opt-text');
+        span.tabIndex = 0;
         r.plain = plainText(span);
         /* A click on the text edits it, with the caret where the click was, and chooses the option (never unchooses
            it); a link still follows, "(recommended)" and the row around the text toggle as before. */
         span.addEventListener('click', function (e) {
           if (e.target.closest('a, .q-rec-tag') || !window.getSelection().isCollapsed) return;
           e.preventDefault();
-          var at = caretIn(span, e.clientX, e.clientY, r.plain.length);
           editBox(r);
-          r.edit.value = r.plain;
-          showEdit(r, true);
-          r.edit.focus();
-          r.edit.setSelectionRange(at, at);
-          choose(r);
+          openEdit(r, caretIn(span, e.clientX, e.clientY, r.edit.value.length));
         });
+        /* From the keyboard the text is a tab stop: Enter or F2 opens its box with the caret at the end. Space on the
+           radio or checkbox and Enter on a link act as before. */
+        span.addEventListener('keydown', function (e) {
+          if (e.target !== span || (e.key !== 'Enter' && e.key !== 'F2') || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+          e.preventDefault();
+          editBox(r);
+          openEdit(r, r.edit.value.length);
+        });
+      }
+      function openEdit(r, at) {
+        showEdit(r, true);
+        r.edit.focus();
+        r.edit.setSelectionRange(at, at);
+        choose(r);
       }
       /* title, not aria-label, names the buttons and boxes: a label lookup for the option must find the option alone */
       function named(r) {
@@ -2865,18 +2875,21 @@
         r.inp.checked = true;
         r.inp.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      /* An option's text as plain text for its box: what shows, without "(recommended)" or the change view's deleted
-         words, whitespace collapsed; with a caret point (node, offset), only the text before it. */
+      /* An option's text as plain text for its box: what shows, without "(recommended)", the change view's deleted
+         words or an original an edit replaces, a line break (br) as a space, whitespace collapsed; with a caret point
+         (node, offset), only the text before it. */
       function plainText(span, node, off) {
-        var to = null, raw = '', walk = document.createTreeWalker(span, NodeFilter.SHOW_TEXT), n, s;
+        var to = null, raw = '', walk = document.createTreeWalker(span, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), n, s, br;
         if (node) { to = document.createRange(); to.setStart(span, 0); to.setEnd(node, off); }
         while ((n = walk.nextNode())) {
-          s = n.parentNode.closest('.q-rec-tag, .bn-del, [data-bn-ui]');
+          br = n.nodeName === 'BR';
+          if (n.nodeType !== 3 && !br) continue;
+          s = (br ? n : n.parentNode).closest('.q-rec-tag, .bn-del, [data-bn-ui], [hidden]');
           s = s && s !== span && span.contains(s) ? s : null;
           if (to && n === node) { if (!s) raw += n.nodeValue.slice(0, off); break; }
-          if (to && !to.isPointInRange(n, n.length)) break;
+          if (to && !to.isPointInRange(n, br ? 0 : n.length)) break;
           if (s) { if (s.classList.contains('q-rec-tag')) raw = raw.replace(/\s+$/, ''); continue; }
-          raw += n.nodeValue;
+          raw += br ? ' ' : n.nodeValue;
         }
         raw = raw.replace(/\s+/g, ' ').replace(/^ /, '');
         return to ? raw : raw.replace(/ $/, '');
@@ -2899,6 +2912,7 @@
         var t = r.edit = ui(el('textarea', 'q-opt-edit'));
         t.rows = 1;
         t.hidden = true;
+        t.value = r.plain;
         r.span.parentNode.insertBefore(t, r.span.nextSibling);
         t.addEventListener('keydown', function (e) {
           if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing) {
@@ -2910,7 +2924,7 @@
         t.nextSibling.classList.add('q-row-foot'); // its Vim line under the row, as Other's
         r.li.insertBefore(t.nextSibling, r.btn.nextSibling);
         if (r.li.classList.contains('q-rec')) { // "(recommended)" stays outside the text
-          r.rec = ui(el('span', 'q-rec-tag', '(recommended)'));
+          r.rec = ui(el('span', 'q-rec-tag', ' (recommended)'));
           t.parentNode.insertBefore(r.rec, t.nextSibling);
         }
         named(r);
@@ -2918,7 +2932,9 @@
         t.addEventListener('click', function () { choose(r); });
         t.addEventListener('input', function () { if (t.value.trim()) choose(r); storeOne(); });
         t.addEventListener('blur', function (e) {
-          var press = pressing, go = function () { if (document.activeElement !== t) leaveEdit(r, press ? toggled : null); };
+          var press = pressing, go = function () {
+            if (document.hasFocus() && document.activeElement !== t) leaveEdit(r, press ? toggled : null, press ? null : e.relatedTarget || document.activeElement);
+          };
           if (press || e.relatedTarget) whenReleased(go);
           else setTimeout(go, 0); // a blur with no press may be the frame or window losing focus
         });
@@ -2929,17 +2945,38 @@
         if (r.rec) r.rec.hidden = !on;
         fitBox(r.edit);
       }
-      /* Leaving an option's box: a proposed option keeps an edit as plain text and shows its own text again when
-         unchanged or emptied; an own option is renamed, merged into the option its new text names (the click that
-         left the box ticking or unticking that option wins), or removed when emptied. */
-      function leaveEdit(r, pressToggled) {
+      /* At rest a proposed option shows its own text, or its edit as plain text in its place, "(recommended)" after
+         it; the original stays in the row, hidden, for when the edit goes. */
+      function paint(r) {
+        var e = norm(r.edit.value) !== r.plain ? r.edit.value : '';
+        if (r.own || (!e && !r.shown)) return;
+        if (!r.shown) {
+          r.orig = el('span');
+          while (r.span.firstChild) r.orig.appendChild(r.span.firstChild);
+          r.shown = el('span', 'q-edited');
+          r.span.appendChild(r.orig); r.span.appendChild(r.shown);
+        }
+        r.orig.hidden = !!e;
+        r.shown.hidden = !e;
+        r.shown.textContent = e;
+        if (e && r.rec) { r.shown.appendChild(document.createTextNode(' ')); r.shown.appendChild(el('span', 'q-rec-tag', '(recommended)')); }
+      }
+      /* Leaving an option's box: a proposed option keeps an edit, shown as plain text, and shows its own text again
+         when unchanged or emptied; an own option is renamed, merged into the option its new text names (the click
+         that left the box ticking or unticking that option wins), or removed when emptied. Leaving by keyboard, focus
+         going to (to) a row that goes (Enter moves it to the radio) or nowhere stays in the list. */
+      function leaveEdit(r, pressToggled, to) {
         if (rows[r.value] !== r) return;
-        var t = norm(r.edit.value), hit;
-        if (r.own && !t) removeOwn(r.value);
-        else if (r.own && t !== r.value && (hit = findOption(t, r.value))) {
+        var t = norm(r.edit.value), hit, had = !!to && (to === document.body || r.li.contains(to));
+        var near = r.li.nextElementSibling || r.li.previousElementSibling;
+        if (r.own && !t) {
+          removeOwn(r.value);
+          if (had && near) near.querySelector('input').focus();
+        } else if (r.own && t !== r.value && (hit = findOption(t, r.value))) {
           if (r.inp.checked && pressToggled !== rows[hit].inp) rows[hit].inp.checked = true;
           moveNote(r.value, hit);
           removeOwn(r.value);
+          if (had) rows[hit].inp.focus();
         } else if (r.own && t !== r.value) {
           delete rows[r.value]; delete labels[r.value];
           added[added.indexOf(r.value)] = t;
@@ -2947,7 +2984,11 @@
           rows[t] = r;
           named(r);
         }
-        if (rows[r.value] === r && (r.own || !t || t === r.plain)) { r.edit.value = r.plain; showEdit(r, false); }
+        if (rows[r.value] === r) {
+          if (r.own || !t || t === r.plain) r.edit.value = r.plain;
+          showEdit(r, false);
+          paint(r);
+        }
         storeOne();
       }
       function showOptNote(value, on) {
@@ -2981,12 +3022,13 @@
         showOptNote(from, false); showOptNote(to, open);
       }
       /* An own option: Other's text moved into the list, with its own row, choice and comment.
-         Text matching an option already there (value or label, any case) chooses that one instead. */
+         Text matching an option already there (value, label or the text an edit shows, any case) chooses that one instead. */
       function findOption(text, except) {
         var t = norm(text).toLowerCase(), hit = null;
         q.values().forEach(function (v) {
-          var l = (labels[v] || '').toLowerCase();
-          if (!hit && v !== except && (v.toLowerCase() === t || l === t || l.replace(/\s*\(recommended\)\s*/, ' ').trim() === t)) hit = v;
+          var l = (labels[v] || '').toLowerCase(), r = rows[v], e = r && !r.own && r.edit ? norm(r.edit.value).toLowerCase() : '';
+          if (!hit && v !== except && (v.toLowerCase() === t || l === t || e === t ||
+              l.replace(/\s*\(recommended\)\s*/, ' ').trim() === t)) hit = v;
         });
         return hit;
       }
@@ -3115,8 +3157,12 @@
         var a = { at: Date.now() };
         if (ta) a.text = ta.value;
         else {
-          /* an own option being renamed is saved under its new name at once; leaving its box settles a merge */
-          var live = function (v) { var r = rows[v]; return r && r.own && r.edit && !r.edit.hidden && norm(r.edit.value) || v; };
+          /* an own option being renamed is saved under its new name at once; a name another option has stays under the
+             old one until leaving the box merges the two in one step */
+          var live = function (v) {
+            var r = rows[v], t = r && r.own && r.edit && !r.edit.hidden ? norm(r.edit.value) : '';
+            return t && !findOption(t, v) ? t : v;
+          };
           a.choice = inputs.filter(function (i) { return i.checked; }).map(function (i) { return live(i.value); });
           if (other && other.checked) a.other = otherBox.value;
           if (added.length) a.added = added.map(live);
@@ -3126,6 +3172,7 @@
             if (b && b.value.trim()) { if (v === OTHER) a.otherNote = b.value; else on[live(v)] = b.value; }
             if (e && e !== r.plain) ed[v] = r.edit.value;
           });
+          editKeys(answers[id]).forEach(function (v) { if (!rows[v]) ed[v] = answers[id].edits[v]; }); // a revision took its option away
           if (Object.keys(on).length) a.optNotes = on;
           if (Object.keys(ed).length) a.edits = ed;
           if (answers[id] && answers[id].note) a.note = answers[id].note; // a card note saved before the note field went
@@ -3157,7 +3204,8 @@
           if (r.own || !r.span || (!e && !r.edit) || document.activeElement === r.edit) return;
           editBox(r);
           r.edit.value = e || r.plain;
-          showEdit(r, !!e);
+          showEdit(r, false);
+          paint(r);
         });
         showOther();
         state();
