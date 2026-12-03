@@ -547,18 +547,25 @@ mark.bn-hit.current { background: var(--hit-current); color: var(--hit-current-i
 }
 /* The recommended option: its "(recommended)" in the accent colour. */
 .question li .q-rec-tag { color: var(--accent); font-weight: 600; }
-/* "Other": the reader types the own option into the row itself, a box without a frame of its own; the Vim line
-   sits under the row while the box has focus. */
-.question li.q-other > label { cursor: text; }
-.question li.q-other > label:has(textarea:focus) { border-color: var(--primary); box-shadow: var(--ring-field); }
-.question textarea.q-other-text { flex: 1 1 0; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0;
-                                  background: transparent; resize: none; overflow-y: auto; font: inherit; line-height: 1.5; }
-.question textarea.q-other-text:focus { box-shadow: none; }
+/* "Other", and any option's text once clicked: the reader types into the row itself, a box without a frame of its
+   own; the Vim line sits under the row while the box has focus. The text of an option is a text cursor's target;
+   the radio and the row around the text toggle the option. */
+.question li.q-other > label, .question li .q-opt-text { cursor: text; }
+.question li.q-opt > label:has(> textarea:focus) { border-color: var(--primary); box-shadow: var(--ring-field); }
+.question textarea.q-other-text, .question textarea.q-opt-edit {
+  flex: 1 1 0; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0;
+  background: transparent; resize: none; overflow-y: auto; font: inherit; line-height: 1.5; }
+.question textarea.q-other-text:focus, .question textarea.q-opt-edit:focus { box-shadow: none; }
 .question textarea.q-other-text::placeholder { color: var(--muted); opacity: 1; }
-.question li.q-other:has(textarea.q-other-text:focus) > .q-other-foot { display: flex; }
-/* Each option row is a grid: the option in the first column, its buttons (Comment, Remove) in the
-   columns after it, level with the middle of the row as the radio is; the comment box and the Vim lines go in the
-   option's column below, so they end where the option ends however many buttons the row has. */
+.question textarea.q-opt-edit[hidden] { display: none; }
+@supports (field-sizing: content) { /* as wide as its text, so "(recommended)" stays beside it */
+  .question textarea.q-opt-edit { flex: 0 1 auto; width: auto; field-sizing: content; min-width: 1ch; }
+}
+.question li.q-opt > label > .q-rec-tag { flex: none; }
+.question li.q-opt:has(> label > textarea:focus) > .q-row-foot { display: flex; }
+/* Each option row is a grid: the option in the first column, its Comment button in the column after it, level
+   with the middle of the row as the radio is; the comment box and the Vim line go in the option's column below,
+   so they end where the option ends. */
 .question li.q-opt { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; align-items: center;
                      gap: .4rem .25rem; }
 .question li.q-opt > label { grid-row: 1; grid-column: 1; }
