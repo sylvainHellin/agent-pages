@@ -597,6 +597,28 @@ class QuestionCards(Browser):
         box.fill("")
         self.assertNotIn("Needs a Redis", self.export())
 
+    def test_an_option_a_revision_rewords_keeps_its_answer(self):
+        """On the first load after a revision the change view marks an option's deleted words; they stay out of its key
+        and label, so a choice and a comment made then still belong to the option once the change view is gone."""
+        p = self.write(sections(self.SINGLE), "q-reworded")
+        self.open(p)
+        p.write_text(p.read_text().replace("RQ with Redis", "RQ with Valkey"))
+        self.open(p)
+        row = self.card("queue").locator("li.q-opt").nth(1)
+        self.assertEqual(row.locator(".bn-del").count(), 1, "the change view shows the deleted word")
+        row.locator("input").check()
+        row.locator(".q-opt-btn").click()
+        row.locator("textarea.q-opt-note").fill("Cheaper to run")
+        self.page.click("#bn-chg-read")  # Mark read: the next load shows no change view
+        self.open(p)
+        row = self.card("queue").locator("li.q-opt").nth(1)
+        self.assertEqual(row.locator(".bn-del").count(), 0)
+        self.assertTrue(row.locator("input").is_checked(), "the choice is still on the option")
+        self.assertEqual(row.locator("textarea.q-opt-note").input_value(), "Cheaper to run", "and so is the comment")
+        md = self.export()
+        self.assertIn("Selected: RQ with Valkey\n\nComments on options:\n- RQ with Valkey: Cheaper to run", md)
+        self.assertNotIn("Redis", md)
+
     def test_other_takes_a_comment_like_any_option(self):
         """Other has the same Comment button beside its row as the options, and the card has no note field below."""
         p = self.write(sections(self.SINGLE), "q-othernote")
