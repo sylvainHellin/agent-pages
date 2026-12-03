@@ -1,5 +1,14 @@
 # Decision log
 
+## 2026-12-03 - A question card keeps its bold line to one sentence and puts the evidence in div.q-detail under it
+Why: long questions were hard to read, because the whole question, counts and file names included, sat in the bold `p.q-text`.
+Rule: an optional `div.q-detail` right after `p.q-text` holds ordinary page markup (paragraphs, line breaks, lists, inline code, links) in regular weight, the body font, the muted colour and 0.9rem, close to the question above and the options below, in both themes, with no coloured stripe on one side.
+Rule: the export, the Answers panel and the open-question lines quote `p.q-text` alone, since the agent that wrote the page already has the details; the page search and its filter cover the details, the element picker and the change view treat their paragraphs and list items as any other block, and a list in the details never becomes options, which are only the card's own `ul` or `ol`.
+Rule: the question is one sentence of about 20 words at most; counts, file names and examples go in `q-detail`, as a list when there are several points (Tidemark skill, Question cards).
+Rejected: sending the details with the export (the agent has them, and the answer stays short to read back).
+Source: Jean-Claude's brief for Sylvain, 2026-12-03.
+Status: accepted
+
 ## 2026-12-02 - A change to report.js is checked in a Chrome-engine browser and in Safari, and the Firefox-engine check is dropped
 Why: the Mac has no Firefox-engine browser, so the README asked for a check that nobody could run.
 Rule: the check runs in Ardia or Chrome and in Safari; Safari does not load the template's `file://` links for a page opened from disk, so it is checked there on a bundled copy or through the server.

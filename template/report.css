@@ -525,6 +525,12 @@ mark.bn-hit.current { background: var(--hit-current); color: var(--hit-current-i
 .q-meta .q-kind { font-size: .74rem; color: var(--muted); }
 .q-meta .badge { margin-left: auto; }
 .q-text { font: 600 1.02rem/1.45 var(--font-display); letter-spacing: -.004em; margin: 0 0 .7rem; }
+/* The evidence behind the question, under it in quiet body text, so the bold line stays one short sentence */
+.q-text:has(+ .q-detail) { margin-bottom: .25rem; }
+.q-detail { font: 400 .9rem/1.5 var(--font); color: var(--muted); margin: 0 0 .75rem; }
+.q-detail p, .q-detail ul, .q-detail ol { margin: 0 0 .35rem; }
+.question .q-detail li { margin: .1rem 0; }
+.q-detail > :last-child { margin-bottom: 0; }
 .question > ul, .question > ol { list-style: none; padding: 0; margin: 0 0 .7rem; display: grid; gap: .4rem; }
 .question li { margin: 0; }
 .question li label { display: flex; gap: .65rem; align-items: center; padding: .5rem .75rem; cursor: pointer;

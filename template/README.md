@@ -97,12 +97,23 @@ A question card asks the reader something the agent needs decided; the reader an
 ```html
 <div class="question" data-id="queue-choice" data-type="single">
 <p class="q-text">Which queue should the import service use?</p>
+<div class="q-detail">
+<ul>
+  <li>The service already writes to Postgres; Redis would be a new server to run.</li>
+  <li>The peak load is 40 jobs a minute, from <code>import_nightly</code>.</li>
+</ul>
+</div>
 <ul>
   <li data-value="postgres">Postgres queue table (recommended)</li>
   <li data-value="rq">RQ with Redis</li>
 </ul>
 </div>
 ```
+
+`p.q-text` is the question itself, one short sentence in bold.
+The optional `div.q-detail` right after it holds the evidence behind it in ordinary page markup (paragraphs, line breaks, lists, inline code, links), set in regular weight, the body font and the muted colour, slightly smaller than the question.
+The page search finds words in it, and its filter keeps the card; the export and the Answers panel quote only the question, since the agent that wrote the page has the details.
+The options are the card's own `ul` or `ol`; a list inside `q-detail` stays a list.
 
 `data-type` is `single` (radio buttons), `multi` (checkboxes) or `text` (a free-text box, no list).
 `data-id` is the stable key the export reports, and `data-value` on an option is optional: without it the option's text is its key, a line break (`<br>`) counted as a space and words the change view shows deleted left out, as in its label.

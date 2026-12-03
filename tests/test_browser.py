@@ -218,6 +218,11 @@ class QuestionCards(Browser):
               "<li>Beta</li><li data-value='guide'><a href='#guide'>The guide</a></li>"
               "<li data-value='staging'>Use staging<br>Then run checks</li><li>Ship it<br>Tell the team</li></ul></div>")
 
+    DETAIL = ("<div class='question' data-id='ds-bs' data-type='single'><p class='q-text'>Does the ruling extend to U?</p>"
+              "<div class='q-detail'><p>U names a view, like DS and BS.</p>"
+              "<ul><li>U: 8 files, all GC01 in p01.</li><li>UN: 14 files, all AR01 in <code>p03</code>.</li></ul></div>"
+              "<ul><li>Yes: they lose Ceilings (recommended)</li><li>No: they keep Ceilings</li></ul></div>")
+
     def card(self, qid: str):
         return self.page.locator(f".question[data-id='{qid}']")
 
@@ -887,6 +892,48 @@ class QuestionCards(Browser):
         self.assertEqual(beta.locator(".q-opt-btn").get_attribute("title"), "Comment on Beta (recommended)")
         beta.locator("input").check()
         self.assertIn("- Beta (recommended) [Beta]", self.export())
+
+    def test_details_under_the_question_read_as_quiet_body_text(self):
+        """div.q-detail under the bold question: regular weight, the body font, the muted colour, smaller than the
+        question, and close to the question above and the options below, in both themes."""
+        p = self.write(sections(self.DETAIL), "q-detail-look")
+        for theme in ("light", "dark"):
+            with self.subTest(theme=theme):
+                self.open(p, f"?theme={theme}")
+                s = self.page.evaluate("""() => {
+                    const c = document.querySelector('.question'), q = c.querySelector('.q-text'), d = c.querySelector('.q-detail');
+                    const opts = c.querySelector(':scope > ul'), items = d.querySelectorAll('li');
+                    const probe = document.createElement('span'); probe.className = 'muted'; document.querySelector('main').append(probe);
+                    const st = getComputedStyle(d), qs = getComputedStyle(q), r = e => e.getBoundingClientRect();
+                    return { weight: st.fontWeight, font: st.fontFamily === getComputedStyle(document.body).fontFamily,
+                             muted: st.color === getComputedStyle(probe).color, size: parseFloat(st.fontSize) / parseFloat(qs.fontSize),
+                             above: r(d).top - r(q).bottom, below: r(opts).top - r(d).bottom,
+                             between: r(items[1]).top - r(items[0]).bottom };
+                }""")
+                self.assertEqual(s["weight"], "400")
+                self.assertTrue(s["font"], "the body font, not the display font of the question")
+                self.assertTrue(s["muted"], "the muted text colour")
+                self.assertLess(s["size"], 0.95)
+                self.assertGreater(s["size"], 0.8)
+                self.assertLessEqual(s["above"], 6, "the details sit right under the question")
+                self.assertLessEqual(s["below"], 13, "and the options right under the details")
+                self.assertLessEqual(s["between"], 4, "a list in the details stays compact")
+
+    def test_details_are_searched_but_left_out_of_the_export(self):
+        """The export quotes the question line alone; the page search finds words in the details, and its filter keeps
+        the card; a list in the details is never taken for the options."""
+        self.open(self.write(sections(self.DETAIL), "q-detail-use"))
+        q = self.card("ds-bs")
+        self.assertEqual(q.locator("input").count(), 3, "two options and Other, none from the list in the details")
+        q.get_by_label("No: they keep Ceilings").check()
+        md = self.export()
+        self.assertIn("> Does the ruling extend to U?\n", md)
+        self.assertNotIn("GC01", md)
+        self.assertEqual(self.page.text_content(".anno-answers .quote"), "Does the ruling extend to U?",
+                         "the Answers panel quotes the question line alone")
+        self.assertEqual(self.search(q, "AR01"), 1)
+        self.page.evaluate("bnSearch.filter(true)")
+        self.assertTrue(q.is_visible(), "the filter keeps a card whose details match")
 
 
 class ItemState(Browser):
