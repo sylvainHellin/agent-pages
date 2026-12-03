@@ -2773,7 +2773,7 @@
       var id = box.getAttribute('data-id') || ('q' + (qi + 1));
       var textEl = box.querySelector('.q-text') || box.querySelector('p');
       if (textEl) textEl.classList.add('q-text');
-      var q = { id: id, num: qi + 1, type: type, box: box, text: textEl ? norm(textEl.textContent) : id, section: headingTitle(headingFor(box)) };
+      var q = { id: id, num: qi + 1, type: type, box: box, text: textEl ? norm(cleanText(textEl)) : id, section: headingTitle(headingFor(box)) };
       var meta = ui(el('div', 'q-meta'));
       meta.setAttribute('data-n', qi + 1);
       var opts = box.querySelector(':scope > ul, :scope > ol');

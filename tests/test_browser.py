@@ -935,6 +935,22 @@ class QuestionCards(Browser):
         self.page.evaluate("bnSearch.filter(true)")
         self.assertTrue(q.is_visible(), "the filter keeps a card whose details match")
 
+    def test_question_moved_into_details_is_quoted_without_the_deleted_words(self):
+        """A revision that moves the evidence out of the question into the details: on the first visit after it, the
+        change view shows the removed words struck through in the question, and the quote leaves them out."""
+        p = self.write(sections(self.DETAIL.replace("Does the ruling extend to U?",
+                                                     "Does the ruling extend to U, which has 8 files, all GC01 in p01?")),
+                       "q-detail-moved")
+        self.open(p)
+        p.write_text(page_html(sections(self.DETAIL), "q-detail-moved"))
+        self.open(p)
+        q = self.card("ds-bs")
+        self.assertGreater(q.locator(".q-text .bn-del").count(), 0, "the change view shows the removed words")
+        self.assertEqual(self.page.text_content(".anno-answers .anno-open .q"), "Does the ruling extend to U?")
+        q.get_by_label("No: they keep Ceilings").check()
+        self.assertEqual(self.page.text_content(".anno-answers .quote"), "Does the ruling extend to U?")
+        self.assertIn("> Does the ruling extend to U?\n", self.export())
+
 
 class ItemState(Browser):
     """An element with data-item-id gets Read (folds it to its title line) and Archive (hides it, with Undo); the state
