@@ -294,6 +294,15 @@ class QuestionCards(Browser):
         self.assertEqual(q.get_by_label("Kafka", exact=True).count(), 0)
         self.assertNotIn("Kafka", self.export())
 
+        t.get_by_role("textbox", name="Your own option").fill("Zeta")  # Add to list shows beside Other's row
+        for name in ("Delta", "Other"):
+            t.get_by_role("button", name="Comment on " + name).click()
+            note = t.get_by_role("textbox", name="Comment on " + name)
+            edges = note.evaluate(
+                "b => [b.getBoundingClientRect().right, b.parentNode.querySelector('label').getBoundingClientRect().right]")
+            self.assertAlmostEqual(edges[0], edges[1], delta=0.5, msg=f"{name}'s comment box ends where its row ends")
+            note.press("Control+Enter")
+
     def test_comment_on_any_option(self):
         """Each option, preset or own, takes a comment of its own, kept apart from the card's note and its choice."""
         p = self.write(sections(self.SINGLE + self.MULTI), "q-optnote")
@@ -303,6 +312,8 @@ class QuestionCards(Browser):
         self.assertFalse(box.is_visible(), "the comment box opens on demand")
         q.get_by_role("button", name="Comment on RQ with Redis").click()
         box.fill("Needs a Redis we do not run")
+        edges = box.evaluate("b => [b.getBoundingClientRect().right, b.parentNode.querySelector('label').getBoundingClientRect().right]")
+        self.assertAlmostEqual(edges[0], edges[1], delta=0.5, msg="the comment box ends where its option row ends")
         self.assertEqual(self.page.text_content("#bn-q-n"), "0/2", "a comment alone does not answer the card")
         q.get_by_label("Postgres queue table").check()
         t = self.card("tools")
@@ -318,6 +329,15 @@ class QuestionCards(Browser):
         box = self.card("queue").get_by_role("textbox", name="Comment on RQ with Redis")
         self.assertTrue(box.is_visible(), "a saved comment shows without a click")
         self.assertEqual(box.input_value(), "Needs a Redis we do not run")
+        fits = "b => b.scrollHeight <= b.clientHeight + 1"
+        box.fill("Needs a Redis we do not run, " * 6)
+        self.assertTrue(box.evaluate(fits), "a comment box grows with its text")
+        self.open(p)
+        box = self.card("queue").get_by_role("textbox", name="Comment on RQ with Redis")
+        self.assertTrue(box.evaluate(fits), "and fits it after a reload")
+        self.page.set_viewport_size({"width": 390, "height": 800})
+        self.page.wait_for_timeout(100)
+        self.assertTrue(box.evaluate(fits), "and on a narrower row")
         box.fill("")
         self.assertNotIn("Needs a Redis", self.export())
 

@@ -556,12 +556,15 @@ mark.bn-hit.current { background: var(--hit-current); color: var(--hit-current-i
 .question textarea.q-other-text:focus { box-shadow: none; }
 .question textarea.q-other-text::placeholder { color: var(--muted); opacity: 1; }
 .question li.q-other:has(textarea.q-other-text:focus) > .q-other-foot { display: flex; }
-.question .q-add { flex: none; height: 2.25rem; }
-/* Each option row: the option, then its Comment button (and Remove on an own option), its comment box under it;
-   the buttons sit level with the middle of the row, as the radio does. */
-.question li.q-opt { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .25rem; }
-.question li.q-opt > label { flex: 1 1 0; min-width: 0; }
-.question li.q-opt > .q-foot { flex: 0 0 100%; }
+.question .q-add { height: 2.25rem; }
+/* Each option row is a grid: the option in the first column, its buttons (Add to list, Comment, Remove) in the
+   columns after it, level with the middle of the row as the radio is; the comment box and the Vim lines go in the
+   option's column below, so they end where the option ends however many buttons the row has. */
+.question li.q-opt { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; align-items: center;
+                     gap: .4rem .25rem; }
+.question li.q-opt > label { grid-row: 1; grid-column: 1; }
+.question li.q-opt > button { grid-row: 1; }
+.question li.q-opt > textarea, .question li.q-opt > .q-foot { grid-column: 1; }
 .question .q-opt-btn { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0;
                        border: 1px solid transparent; border-radius: var(--r-s); background: transparent; color: var(--muted);
                        cursor: pointer; }
@@ -571,8 +574,9 @@ mark.bn-hit.current { background: var(--hit-current); color: var(--hit-current-i
 .question .q-opt-btn:focus-visible { outline: none; border-color: var(--primary); box-shadow: var(--ring-field); }
 /* A comment reads as a remark on the option above, not as one more option: indented to the option's text, in the
    page comments' blue tint, smaller type. */
-.question textarea.q-opt-note { flex: 0 0 auto; width: calc(100% - 4.5rem); margin-left: 2.25rem; min-height: 2.25rem;
-                                font-size: .85rem; background: var(--anno); border-color: transparent; border-radius: var(--r-m); }
+.question textarea.q-opt-note { width: calc(100% - 2.25rem); margin-left: 2.25rem; min-height: 2.25rem;
+                                font-size: .85rem; background: var(--anno); border-color: transparent; border-radius: var(--r-m);
+                                resize: none; }
 .question textarea.q-opt-note::placeholder { color: var(--muted); }
 .question textarea.q-opt-note:focus { border-color: var(--anno-line); box-shadow: none; }
 .question textarea.q-opt-note[hidden] { display: none; }

@@ -2742,6 +2742,24 @@
       box.insertBefore(meta, box.firstChild);
       var inputs = [], ta = null, other = null, otherBox = null, oli = null, addOwnBtn = null, labels = {};
       var rows = {}, added = [];
+      /* A one-line box (Other, a comment on an option) grows with its text, also when its row narrows: a resized
+         window, a phone turned upright, Add to list showing beside Other. */
+      function fitBox(t) {
+        if (t.hidden) return;
+        t.style.height = '';
+        t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + 'px';
+        t._fitW = t.clientWidth;
+      }
+      var fitObs = window.ResizeObserver && new ResizeObserver(function (es) {
+        es.forEach(function (e) {
+          var t = e.target;
+          if (t.clientWidth !== t._fitW) requestAnimationFrame(function () { fitBox(t); }); // after the observer, not inside it
+        });
+      });
+      function fitting(t) {
+        t.addEventListener('input', function () { fitBox(t); });
+        if (fitObs) fitObs.observe(t);
+      }
       q.label = function (v) {
         return (labels[v] && labels[v] !== v ? labels[v] + ' [' + v + ']' : v) + (added.indexOf(v) !== -1 ? ' (own option)' : '');
       };
@@ -2790,9 +2808,11 @@
           r.box.title = 'Comment on ' + labels[value];
           r.li.appendChild(r.box);
           attachBox(r.box);
+          fitting(r.box);
           r.box.addEventListener('input', function () { r.btn.classList.toggle('has-note', !!r.box.value.trim()); storeOne(); });
         }
         r.box.hidden = !on;
+        fitBox(r.box);
         r.btn.setAttribute('aria-expanded', on ? 'true' : 'false');
         r.btn.classList.toggle('has-note', !!r.box.value.trim());
       }
@@ -2940,18 +2960,8 @@
       function showOther() {
         if (!other) return;
         addOwnBtn.hidden = !otherBox.value.trim();
-        fitOther();
+        fitBox(otherBox);
       }
-      /* Other's box grows with its text, also when the row narrows (a resized window, a phone turned upright). */
-      var otherW = 0;
-      function fitOther() {
-        otherBox.style.height = '';
-        otherBox.style.height = otherBox.scrollHeight + 'px';
-        otherW = otherBox.clientWidth;
-      }
-      if (otherBox && window.ResizeObserver) new ResizeObserver(function () {
-        if (otherBox.clientWidth !== otherW) requestAnimationFrame(fitOther); // after the observer, not inside it
-      }).observe(otherBox);
       q.load = function () {
         var a = answers[id] || {};
         if (ta) ta.value = a.text || '';
@@ -2974,6 +2984,7 @@
         if (other.checked) otherBox.focus();
         storeOne();
       });
+      if (otherBox && fitObs) fitObs.observe(otherBox);
       if (otherBox) otherBox.addEventListener('input', function () {
         if (otherBox.value.trim()) other.checked = true;
         showOther();
