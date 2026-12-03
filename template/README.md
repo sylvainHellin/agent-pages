@@ -105,7 +105,7 @@ A question card asks the reader something the agent needs decided; the reader an
 ```
 
 `data-type` is `single` (radio buttons), `multi` (checkboxes) or `text` (a free-text box, no list).
-`data-id` is the stable key the export reports, and `data-value` on an option is optional.
+`data-id` is the stable key the export reports, and `data-value` on an option is optional: without it the option's text is its key, a line break (`<br>`) counted as a space, as in its label.
 
 The recommended option says "(recommended)" in its text, usually at the end, or carries `data-recommended` on its `li`; either way `report.js` shows "(recommended)" in the accent colour, so it stands out at a glance; the row itself looks like the others.
 The text stays as written, and the export repeats "(recommended)" with the chosen option.

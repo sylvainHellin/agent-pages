@@ -2783,6 +2783,7 @@
       box.insertBefore(meta, box.firstChild);
       var inputs = [], ta = null, other = null, otherBox = null, oli = null, labels = {};
       var rows = {}, added = [];
+      var oldKeys = {}; // the key an option without data-value had while a line break in its text ran its words together
       /* A one-line box (Other, a comment on an option) grows with its text, also when its row narrows: a resized
          window, a phone turned upright. */
       function fitBox(t) {
@@ -2888,14 +2889,14 @@
       }
       /* An option's text as plain text for its box: what shows, without "(recommended)" or the change view's deleted
          words, a line break (br) as a space, whitespace collapsed; with a caret point
-         (node, offset), only the text before it. */
-      function plainText(span, node, off) {
+         (node, offset), only the text before it; with all, every word in it, for the option's key and label. */
+      function plainText(span, node, off, all) {
         var to = null, raw = '', walk = document.createTreeWalker(span, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), n, s, br;
         if (node) { to = document.createRange(); to.setStart(span, 0); to.setEnd(node, off); }
         while ((n = walk.nextNode())) {
           br = n.nodeName === 'BR';
           if (n.nodeType !== 3 && !br) continue;
-          s = (br ? n : n.parentNode).closest('.q-rec-tag, .bn-del, [data-bn-ui]');
+          s = !all && (br ? n : n.parentNode).closest('.q-rec-tag, .bn-del, [data-bn-ui]');
           s = s && s !== span && span.contains(s) ? s : null;
           if (to && n === node) { if (!s) raw += n.nodeValue.slice(0, off); break; }
           if (to && !to.isPointInRange(n, br ? 0 : n.length)) break;
@@ -3101,9 +3102,10 @@
       }
       if (type !== 'text') {
         [].slice.call(opts.children).forEach(function (li) {
-          var value = li.getAttribute('data-value') || norm(li.textContent);
+          var text = plainText(li, null, null, true), value = li.getAttribute('data-value') || text;
+          if (value === text && norm(li.textContent) !== text) oldKeys[norm(li.textContent)] = text;
           markRecommended(li);
-          labels[value] = norm(li.textContent);
+          labels[value] = plainText(li, null, null, true);
           var inp = makeInput(value);
           var label = el('label'), span = el('span');
           while (li.firstChild) span.appendChild(li.firstChild);
@@ -3221,6 +3223,12 @@
       }
       q.load = function () {
         var a = answers[id] || {};
+        Object.keys(oldKeys).forEach(function (o) { // an answer saved under such a key moves to the option's key now
+          var k = oldKeys[o];
+          if (rows[o]) return;
+          if (a.choice) a.choice = a.choice.map(function (v) { return v === o ? k : v; });
+          [a.optNotes, a.edits].forEach(function (m) { if (m && o in m && !(k in m)) { m[k] = m[o]; delete m[o]; } });
+        });
         if (ta) ta.value = a.text || '';
         added.slice().forEach(removeOwn);
         if (type !== 'text') (a.added || []).forEach(addOwn);
