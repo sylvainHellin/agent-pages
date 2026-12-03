@@ -522,6 +522,18 @@ class QuestionCards(Browser):
         self.page.wait_for_timeout(100)
         self.assertTrue(t.get_by_label("Alpha", exact=True).is_checked(), "a double click on Alpha unticks and ticks it")
 
+    def test_clear_all_refreshes_an_open_search(self):
+        self.open(self.write(sections(self.SINGLE), "q-clear-search"))
+        q = self.card("queue")
+        q.get_by_text("RQ with Redis").click()
+        q.locator("textarea[title='Edit RQ with Redis']").fill("RQ Valkey")
+        q.locator("textarea[title='Edit RQ with Redis']").press("Enter")
+        self.assertEqual(self.search(q, "valkey"), 1)
+        self.page.evaluate("document.querySelector('.anno-clear').click()")
+        self.page.get_by_role("alertdialog").get_by_role("button", name="Clear all").click()
+        self.assertEqual([q.locator("mark.bn-hit").count(), self.page.text_content("#bn-count")], [0, "0"],
+                         "the cleared edit takes its hit with it")
+
     def test_leaving_a_framed_page_keeps_other_in_its_row(self):
         """Focus leaving the page's frame, as to another window, is not leaving Other's row."""
         p = self.write(sections(self.SINGLE), "q-frame")

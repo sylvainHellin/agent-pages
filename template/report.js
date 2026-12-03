@@ -2361,6 +2361,7 @@
       put(KEY, null); put(AKEY, null); put(NKEY, null); put(PKEY, null);
       round = { rev: rev }; put(RKEY, round);
       questions.forEach(function (q) { q.load(); });
+      if (window.bnSearch) bnSearch.refresh(); // reloaded option texts move an open search's hits
       closePop();
       refresh();
       say('Cleared ' + items.join(', ') + '.');
@@ -2385,6 +2386,7 @@
       fitNotes();
       save(); saveAnswers(); put(NKEY, notes.trim() ? notes : null); put(PKEY, null);
       questions.forEach(function (q) { q.load(); });
+      if (window.bnSearch) bnSearch.refresh();
       refresh(); showRestore();
       say('Restored the cleared round.');
     }
