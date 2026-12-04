@@ -4,8 +4,9 @@
    word diff against a baseline in localStorage), search, figure lightbox, code copy buttons, question controls
    and the review layer (text comments, element picker, general notes, answers, Markdown export (Cmd+Shift+X),
    Send to agent next to Export on a page tidemark serves (agent-send.js),
-   Vim keys in every review text box, on by default, single-key shortcuts n c ? ] [ d and an in-page
-   confirmation dialog).
+   Vim keys in every review text box, on by default, and an in-page confirmation dialog). Every page command,
+   with its keys (single keys n c / ? ] [ d), sits in one command list that the keys, the ? dialog and
+   window.bn.commands read.
    Vanilla JS, no dependencies; works from file:// and inlined by bundle.py.
    Load it from <head> without defer: the theme is then set before the first paint, and everything
    else waits for DOMContentLoaded anyway.
@@ -123,6 +124,64 @@
     modal = { close: close, box: box, wrap: wrap, buttons: btns };
     return modal;
   }
+  /* ---------- Commands: every page command in one list, read by the key dispatcher, the ? dialog and window.bn.commands ----------
+     An entry: id, name, keys ('n', '?', 'Mod+Shift+X'; Mod is Cmd on macOS, Ctrl elsewhere; empty when no key runs it),
+     help (the ? dialog's text, else the name), when() (whether it can run now), run().
+     A bare key runs only while no text box has focus and no Cmd, Ctrl or Alt is held; a Mod key runs everywhere.
+     The dispatcher ignores a held key's repeats unless the entry says repeat. A false when() leaves the key to the browser.
+     local: the keys belong to a box or mode (Esc, Cmd+Enter in a comment box), whose own handlers read them; the
+     dispatcher skips them, the dialog still lists them and run() sends the key to the focused element.
+     ime: the bare key also runs while an input method composes. order: the dialog's and the list's order (an entry
+     without one comes after, in the order it was added). row: entries with the same row text share one dialog row.
+     keyHelp: a key with its own dialog row and text (Ctrl+S saves only a comment, Cmd+Enter also leaves a box).
+     when() is true exactly when the page shows the command's control (or its key would act), so a list of commands
+     offers only what the page offers; run() does nothing while when() is false. */
+  var commands = [];
+  function command(c) {
+    c.keys = c.keys || [];
+    c.when = c.when || function () { return true; };
+    c.order = c.order == null ? 1000 : c.order;
+    var act = c.run;
+    c.run = function () { if (c.when()) act(); };
+    var i = 0;
+    while (i < commands.length && commands[i].order <= c.order) i++;
+    commands.splice(i, 0, c);
+  }
+  /* A control the user can reach: laid out, visible, and not behind an open dialog or the figure viewer. */
+  function shown(n) {
+    if (!n || !n.getClientRects().length || getComputedStyle(n).visibility === 'hidden') return false;
+    var lb = $('bn-lightbox'), over = modal ? modal.wrap : lb && !lb.hidden ? lb : null;
+    return !over || over.contains(n);
+  }
+  /* A key as the user would press it, sent to the focused element: a local command runs through the same handlers. */
+  function press(key, ctrl) {
+    (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown',
+      { key: key, code: key, ctrlKey: !!ctrl, bubbles: true, cancelable: true }));
+  }
+  function keyMatches(e, key, ime) {
+    var parts = key.split('+'), k = parts.pop();
+    if (parts.indexOf('Mod') === -1) {
+      return e.key === k && !e.metaKey && !e.ctrlKey && !e.altKey && (ime || !e.isComposing) && !editable(e.target);
+    }
+    return (e.metaKey || e.ctrlKey) && (parts.indexOf('Shift') === -1 || e.shiftKey) &&
+      (e.key.toLowerCase() === k.toLowerCase() || e.code === 'Key' + k.toUpperCase());
+  }
+  document.addEventListener('keydown', function (e) {
+    for (var i = 0; i < commands.length; i++) {
+      var c = commands[i];
+      if (c.local || !c.keys.some(function (k) { return keyMatches(e, k, c.ime); })) continue;
+      if (!c.when()) return;
+      e.preventDefault();
+      if (!e.repeat || c.repeat) c.run();
+      return;
+    }
+  });
+  function keysHtml(keys) {
+    return keys.map(function (k) {
+      return k.split('+').map(function (p) { return '<kbd>' + (p === 'Mod' ? 'Cmd' : p) + '</kbd>'; }).join(' ');
+    }).join(' or ');
+  }
+
   var ICON = {
     toc: '<svg class="i" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>',
     search: '<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
@@ -615,12 +674,19 @@
     $('bn-chg-next').addEventListener('click', function () { go(cur + 1); });
     $('bn-chg-prev').addEventListener('click', function () { go(cur < 0 ? -1 : cur - 1); });
     $('bn-chg-read').addEventListener('click', function () { api.markRead(); });
+    function changed() { return stops.length > 0; }
+    var stepRow = 'Next or previous change since your last read';
+    command({ id: 'changes.next', name: 'Next change', keys: [']'], repeat: true, when: changed, order: 90, row: stepRow,
+              help: 'Next change since your last read', run: function () { go(cur + 1); } });
+    command({ id: 'changes.prev', name: 'Previous change', keys: ['['], repeat: true, when: changed, order: 91, row: stepRow,
+              help: 'Previous change since your last read', run: function () { go(cur < 0 ? -1 : cur - 1); } });
+    command({ id: 'changes.toggle', name: 'Show or hide changes', keys: ['d'], when: changed, order: 100,
+              help: 'Show or hide the changes since your last read', run: function () { setOn(!on); } });
+    command({ id: 'changes.read', name: 'Mark as read', when: function () { return shown($('bn-chg-read')); },
+              help: 'Mark this version as read: the change marks go away', run: function () { api.markRead(); } });
     document.addEventListener('keydown', function (e) {
       if (!stops.length || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || editable(e.target)) return;
-      if (e.key === ']') { e.preventDefault(); go(cur + 1); }
-      else if (e.key === '[') { e.preventDefault(); go(cur < 0 ? -1 : cur - 1); }
-      else if (e.key === 'd') { e.preventDefault(); if (!e.repeat) setOn(!on); }
-      else if (e.key === 'Escape') closePop();
+      if (e.key === 'Escape') closePop();
     });
     document.addEventListener('mousedown', function (e) {
       if (pop && !pop.contains(e.target) && e.target !== pop._for) closePop();
@@ -744,12 +810,13 @@
     function showTheme() {
       themeBtn.querySelector('.t').textContent = root.getAttribute('data-theme') === 'dark' ? 'Light mode' : 'Dark mode';
     }
-    themeBtn.addEventListener('click', function () {
+    function toggleTheme() {
       var t = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       root.setAttribute('data-theme', t);
       root.setAttribute('data-theme-src', 'stored');
       try { localStorage.setItem('bn-theme', t); } catch (e) {}
-    });
+    }
+    themeBtn.addEventListener('click', toggleTheme);
     if (window.matchMedia) {
       var mq = matchMedia('(prefers-color-scheme: dark)');
       var onOs = function () {
@@ -807,9 +874,10 @@
       document.body.classList.toggle('bn-toc-open', open);
       tocBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
+    function tocToggle() { tocOpen(!document.body.classList.contains('bn-toc-open')); }
     tocBtn.addEventListener('click', function (e) {
       e.stopPropagation();
-      tocOpen(!document.body.classList.contains('bn-toc-open'));
+      tocToggle();
     });
     toc.addEventListener('click', function (e) {
       var a = e.target.closest('a');
@@ -1278,16 +1346,28 @@
     });
     $('bn-next').addEventListener('click', function () { flush(); go(cur + 1); });
     $('bn-prev').addEventListener('click', function () { flush(); go(cur - 1); });
-    filterBtn.addEventListener('click', function () {
+    function toggleFilter() {
       filtering = !filtering;
       filterBtn.setAttribute('aria-pressed', filtering ? 'true' : 'false');
       if (filtering) applyFilter();
       else [].slice.call(main.querySelectorAll('.bn-out')).forEach(function (e) { e.classList.remove('bn-out'); });
-    });
+    }
+    filterBtn.addEventListener('click', toggleFilter);
+    command({ id: 'toc', name: 'Contents', when: function () { return links.length > 0 && shown(tocBtn); },
+              help: 'Open or close the outline', run: tocToggle });
+    command({ id: 'top', name: 'Back to top', run: function () { $('bn-doc-title').click(); } });
+    command({ id: 'search', name: 'Search the page', keys: ['/'], repeat: true, ime: true, order: 30,
+              help: 'Search the page; <kbd>Enter</kbd> and <kbd>Shift</kbd> <kbd>Enter</kbd> step through the matches',
+              run: function () { input.focus(); input.select(); } });
+    command({ id: 'search.next', name: 'Next match', when: function () { return shown($('bn-next')); },
+              run: function () { flush(); go(cur + 1); } });
+    command({ id: 'search.prev', name: 'Previous match', when: function () { return shown($('bn-prev')); },
+              run: function () { flush(); go(cur - 1); } });
+    command({ id: 'search.filter', name: 'Filter to matches', help: 'Show only the rows and entries that match the search',
+              when: function () { return shown(filterBtn); }, run: toggleFilter });
+    command({ id: 'theme', name: 'Light or dark mode', run: toggleTheme });
     document.addEventListener('keydown', function (e) {
-      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !editable(e.target)) {
-        e.preventDefault(); input.focus(); input.select();
-      } else if (e.key === 'Escape') {
+      if (e.key === 'Escape') {
         tocOpen(false);
         if (!lb.hidden) closeLb();
       }
@@ -1580,7 +1660,7 @@
     var vimOn = vimSaved === null ? !coarse && !vimDefaultOff : vimSaved !== false;
     var vim = makeVim(function () { return vimOn; });
 
-    var questions = [], qVims = [], anchors = {}, orphan = {}, pop = null, popVim = null;
+    var questions = [], qVims = [], qBoxes = [], anchors = {}, orphan = {}, pop = null, popVim = null;
     /* A press that takes focus from an answer box must land where it began: what leaving the box changes above the
        pointer (its Vim line going, Other's text moving into the list) waits until the press is over. A click outside
        the cards runs it once the click has its target and before any handler sees it (an export then has the draft in
@@ -2150,28 +2230,75 @@
       if (!open && drawer.contains(document.activeElement)) document.activeElement.blur();
       openDrawer(open);
     }
-    var KEYS = [
-      ['<kbd>n</kbd>', 'Open the panel with the cursor in General notes'],
-      ['<kbd>c</kbd>', 'Open or close the panel'],
-      ['<kbd>/</kbd>', 'Search the page; <kbd>Enter</kbd> and <kbd>Shift</kbd> <kbd>Enter</kbd> step through the matches'],
-      ['<kbd>?</kbd>', 'This list'],
-      ['<kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>M</kbd>', 'Comment on the selected text'],
-      ['<kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>E</kbd>', 'Pick an element; <kbd>\u2191</kbd> <kbd>\u2193</kbd> widen or narrow, <kbd>Enter</kbd> comments'],
-      ['<kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>X</kbd>', 'Export comments, answers and notes as Markdown to the clipboard'],
-      ['<kbd>Cmd</kbd> <kbd>Enter</kbd>', 'Save a comment, or leave the general notes or an answer box'],
-      ['<kbd>Ctrl</kbd> <kbd>S</kbd>', 'Save a comment'],
-      ['<kbd>Alt</kbd> click', 'On a section chevron: collapse or expand every section at that level'],
-      ['<kbd>]</kbd> <kbd>[</kbd>', 'Next or previous change since your last read'],
-      ['<kbd>d</kbd>', 'Show or hide the changes since your last read'],
-      ['<kbd>Esc</kbd>', 'Leave pick mode, the search, a comment box or the panel']
-    ];
+    function unpick(fn) { return function () { if (picking) setPick(false); fn(); }; }
+    command({ id: 'notes', name: 'General notes', keys: ['n'], order: 10, help: 'Open the panel with the cursor in General notes',
+              run: unpick(focusNotes) });
+    command({ id: 'panel', name: 'Comments panel', keys: ['c'], order: 20, help: 'Open or close the panel', run: unpick(togglePanel) });
+    command({ id: 'keys', name: 'Keyboard shortcuts', keys: ['?'], order: 40, help: 'This list', run: unpick(showKeys) });
+    command({ id: 'comment.selection', name: 'Comment on the selection', keys: ['Mod+Shift+M'], repeat: true, order: 50,
+              when: function () { return !!liveRange(); }, help: 'Comment on the selected text',
+              run: function () { startText(liveRange()); } });
+    command({ id: 'pick', name: 'Pick an element', keys: ['Mod+Shift+E'], repeat: true, order: 60,
+              help: 'Pick an element; <kbd>\u2191</kbd> <kbd>\u2193</kbd> widen or narrow, <kbd>Enter</kbd> comments',
+              run: function () { setPick(!picking); } });
+    command({ id: 'export', name: 'Export Markdown', keys: ['Mod+Shift+X'], order: 70,
+              help: 'Export comments, answers and notes as Markdown to the clipboard', run: function () { exportMd(true); } });
+    /* Cmd+Enter acts in the comment box, the general notes and an answer box; Esc everywhere, as its handlers decide. */
+    function doneBox() {
+      var a = document.activeElement;
+      return !!a && ((pop && pop.contains(a) && a.tagName === 'TEXTAREA') || a === notesTa || qBoxes.indexOf(a) !== -1);
+    }
+    command({ id: 'comment.save', name: 'Save the comment', keys: ['Mod+Enter', 'Ctrl+S'], local: true, order: 80,
+              when: doneBox, help: 'Save a comment, or leave the general notes or an answer box',
+              keyHelp: { 'Ctrl+S': 'Save a comment' }, run: function () { press('Enter', true); } });
+    /* Esc has something to close: a dialog, pick mode, the focused search, a comment box, the panel, the outline,
+       the figure viewer, a change note or the More menu. */
+    function escapable() {
+      var lb = $('bn-lightbox');
+      return !!modal || picking || document.activeElement === $('bn-q') || !!pop || !addBtn.hidden || doneBox() ||
+        drawer.classList.contains('open') || document.body.classList.contains('bn-toc-open') ||
+        (!!lb && !lb.hidden) || !!document.querySelector('.bn-chg-pop') || !$('bn-menu').hidden;
+    }
+    command({ id: 'close', name: 'Close', keys: ['Esc'], local: true, order: 110, when: escapable,
+              help: 'Leave pick mode, the search, a comment box or the panel; close the outline, a figure, a change note or the More menu',
+              run: function () { press('Escape'); } });
+    /* Send sits in the More menu and the panel, offered while not busy; Start a new agent (or Resume anyway) only
+       while the status line or the open panel shows its button. */
+    function sendState() { return sender ? sender.state() : null; }
+    function canSend() { var s = sendState(); return !!s && !s.busy; }
+    function canAgain() { var s = sendState(); return !!s && !s.busy && !!s.offer && (shown(sendBoxNew) || shown(sendNew)); }
+    command({ id: 'send', name: 'Send to agent', when: canSend,
+              help: 'Send comments, answers and notes to the agent session that wrote this page',
+              run: function () { sendGone = null; sender.send(); } });
+    command({ id: 'send.again', name: 'Start a new agent', when: canAgain,
+              help: 'Start a new agent, or resume anyway when the server held a resume back',
+              run: function () { sendGone = null; sender.again(); } });
+    command({ id: 'download', name: 'Download .md', run: function () { btnDownload.click(); } });
+    command({ id: 'clear', name: 'Clear all', help: 'Delete all comments, answers and notes on this page', run: askClear });
+    command({ id: 'restore', name: 'Restore cleared round', when: function () { return !!prevArchive(); }, run: restorePrev });
+    command({ id: 'vim', name: 'Vim keys', help: 'Turn Vim keys in the text boxes on or off', run: function () { setVim(!vimOn); } });
     function showKeys() {
       if (modal) return null;
       var dl = el('dl', 'bn-keys');
-      KEYS.forEach(function (k) {
+      var rowDt = {};
+      /* Alt+click on a section chevron is a gesture on the page, not a command: its row sits among the commands'. */
+      var alt = { order: 85, keys: '<kbd>Alt</kbd> click', help: 'On a section chevron: collapse or expand every section at that level' };
+      function row(keys, help) {
         var dt = el('dt'), dd = el('dd');
-        dt.innerHTML = k[0]; dd.innerHTML = k[1];
+        dt.innerHTML = keys; dd.innerHTML = help;
         dl.appendChild(dt); dl.appendChild(dd);
+        return dt;
+      }
+      commands.forEach(function (c) {
+        if (!c.keys.length) return;
+        if (alt && c.order > alt.order) { row(alt.keys, alt.help); alt = null; }
+        var own = c.keyHelp || {}, keys = c.keys.filter(function (k) { return !own[k]; });
+        if (c.row && rowDt[c.row]) rowDt[c.row].innerHTML += ' ' + keysHtml(keys);
+        else if (keys.length) {
+          var dt = row(keysHtml(keys), c.row || c.help || c.name);
+          if (c.row) rowDt[c.row] = dt;
+        }
+        c.keys.forEach(function (k) { if (own[k]) row(keysHtml([k]), own[k]); });
       });
       return dialog({
         title: 'Keyboard shortcuts', cls: 'bn-dialog-keys', toggleKey: '?',
@@ -2623,28 +2750,8 @@
     window.addEventListener('scroll', function () { if (picking && pickCur) showHl(pickCur); }, { passive: true });
 
     document.addEventListener('keydown', function (e) {
+      /* The page's keys go through the command list; this handler keeps pick mode's keys and Esc. */
       var k = e.key;
-      /* Single keys, GitHub style: only while no text box has focus, so Vim keys and typing never reach them. */
-      if ((k === 'n' || k === 'c' || k === '?') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing && !editable(e.target)) {
-        e.preventDefault();
-        if (e.repeat) return;
-        if (picking) setPick(false);
-        if (k === 'n') focusNotes(); else if (k === 'c') togglePanel(); else showKeys();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (k === 'e' || k === 'E' || e.code === 'KeyE')) {
-        e.preventDefault(); setPick(!picking); return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (k === 'x' || k === 'X' || e.code === 'KeyX')) {
-        e.preventDefault();
-        if (!e.repeat) exportMd(true);
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (k === 'm' || k === 'M' || e.code === 'KeyM')) {
-        var r = liveRange();
-        if (r) { e.preventDefault(); startText(r); }
-        return;
-      }
       if (picking) {
         if (k === 'Escape') { e.preventDefault(); setPick(false); return; }
         if (k === 'ArrowUp' && pickCur) {
@@ -3172,7 +3279,7 @@
           foot.classList.add('hold');
           whenReleased(function () { foot.classList.remove('hold'); });
         });
-        qVims.push(v);
+        qVims.push(v); qBoxes.push(t);
         t.addEventListener('keydown', function (e) {
           if (((e.metaKey || e.ctrlKey) && e.key === 'Enter') || (e.key === 'Escape' && !e.isComposing)) {
             e.preventDefault(); e.stopPropagation();
@@ -3299,6 +3406,12 @@
     window.bn = window.bn || {};
     window.bn.search = page.search;
     window.bn.outline = page.outline;
+    /* Every page command, read-only: run() and when() work, the list and its entries do not change. */
+    window.bn.commands = Object.freeze(commands.map(function (c) {
+      return Object.freeze({ id: c.id, name: c.name, keys: Object.freeze(c.keys.slice()), help: c.help || c.name,
+                             row: c.row || null, keyHelp: Object.freeze(Object.assign({}, c.keyHelp)),
+                             local: !!c.local, when: c.when, run: c.run });
+    }));
     window.bn.items = {
       state: function () { var o = {}; Object.keys(itemState).forEach(function (k) { o[k] = itemState[k].s; }); return o; }
     };

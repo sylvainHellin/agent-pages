@@ -1018,6 +1018,233 @@ class ItemState(Browser):
         self.assertEqual(self.page.evaluate("bn.review.counts()"), {"answers": 0, "comments": 0, "notes": 0})
 
 
+class Commands(Browser):
+    """bn.commands lists every page command; its keys run them and the ? dialog is built from it."""
+
+    def revised(self, doc_id: str) -> Path:
+        """A page read once, then revised with two changed paragraphs, so the change view has two stops."""
+        p = self.write(sections("<p>Alpha one.</p><p>Beta two.</p>"), doc_id)
+        self.open(p)
+        p.write_text(page_html(sections("<p>Alpha one changed.</p><p>Beta two changed.</p>"), doc_id))
+        self.open(p)
+        return p
+
+    def test_shortcut_dialog_lists_each_command_with_its_keys(self):
+        self.revised("commands-dialog")
+        self.page.keyboard.press("?")
+        rows = self.page.evaluate("""() => [...document.querySelectorAll('.bn-keys dt')].map(dt =>
+          [dt.textContent.replace(/\\s+/g, ' ').trim(), dt.nextElementSibling.textContent.trim()])""")
+        keys = dict(rows)
+        # the rows of the hand-written dialog before the command list (git show ec8ce0f^:template/report.js), in order
+        self.assertEqual([k for k, _ in rows],
+                         ["n", "c", "/", "?", "Cmd Shift M", "Cmd Shift E", "Cmd Shift X", "Cmd Enter", "Ctrl S",
+                          "Alt click", "] [", "d", "Esc"], "the dialog keeps its rows and their order")
+        self.assertEqual(keys["] ["], "Next or previous change since your last read")
+        self.assertEqual(keys["Cmd Enter"], "Save a comment, or leave the general notes or an answer box")
+        self.assertEqual(keys["Ctrl S"], "Save a comment")
+        self.assertEqual(keys["Alt click"], "On a section chevron: collapse or expand every section at that level")
+        self.assertIn("Export", keys["Cmd Shift X"])
+        listed = self.page.evaluate("""() => bn.commands.filter(c => c.keys.length).map(c =>
+          c.keys.map(k => k.replace(/Mod/g, 'Cmd').replace(/\\+/g, ' ')).join(' or '))""")
+        self.assertEqual(listed, ["n", "c", "/", "?", "Cmd Shift M", "Cmd Shift E", "Cmd Shift X",
+                                  "Cmd Enter or Ctrl S", "]", "[", "d", "Esc"], "bn.commands is in the dialog's order")
+        self.page.keyboard.press("?")
+        self.assertIsNone(self.page.evaluate("bn.review.dialog()"), "? closes the dialog again")
+
+    def test_a_command_without_a_key_runs_from_the_list(self):
+        self.revised("commands-run")
+        cmds = self.page.evaluate("bn.commands.map(c => [c.id, c.keys.length])")
+        keyless = [i for i, n in cmds if n == 0]
+        for i in ["toc", "top", "search.filter", "changes.read", "send", "send.again", "clear", "theme", "vim",
+                  "download", "restore"]:
+            self.assertIn(i, keyless)
+        self.assertEqual(self.page.locator("main .bn-chg-mod").count(), 2)
+        self.page.evaluate("bn.commands.find(c => c.id === 'changes.read').run()")
+        self.assertEqual(self.page.locator("main .bn-chg-mod").count(), 0, "mark as read removes the change marks")
+        self.assertTrue(self.page.locator("#bn-chg").is_hidden())
+        self.assertFalse(self.page.evaluate("bn.commands.find(c => c.id === 'changes.read').when()"))
+        self.page.set_viewport_size({"width": 700, "height": 800})
+        self.assertFalse(self.page.locator("#bn-toc").is_visible())
+        self.page.evaluate("bn.commands.find(c => c.id === 'toc').run()")
+        self.assertTrue(self.page.locator("#bn-toc").is_visible(), "contents opens the outline")
+
+    def test_keys_run_their_commands_but_not_while_typing(self):
+        self.revised("commands-keys")
+        kb = self.page.keyboard
+        kb.press("]")
+        self.assertEqual(self.page.evaluate("bnChanges.state().cur"), 0)
+        kb.press("[")
+        self.assertEqual(self.page.evaluate("bnChanges.state().cur"), 1)
+        kb.press("d")
+        self.assertFalse(self.page.evaluate("bnChanges.state().on"))
+        kb.press("c")
+        self.assertTrue(self.page.evaluate("bn.review.isOpen()"))
+        kb.press("c")
+        self.assertFalse(self.page.evaluate("bn.review.isOpen()"))
+        kb.press("n")
+        self.assertTrue(self.page.evaluate("document.activeElement.id === 'bn-notes'"))
+        kb.type("c d ]n?/")
+        self.assertEqual(self.page.evaluate("bn.review.notes()"), "c d ]n?/", "keys typed in a box stay text")
+        self.assertTrue(self.page.evaluate("bn.review.isOpen()"))
+        self.assertFalse(self.page.evaluate("bnChanges.state().on"))
+        kb.press("Control+Shift+E")
+        self.assertTrue(self.page.evaluate("bn.review.picking()"), "Cmd+Shift+E works from a text box too")
+        self.page.evaluate("document.activeElement.blur()")
+        kb.press("Escape")
+        self.assertFalse(self.page.evaluate("bn.review.picking()"))
+        kb.press("/")
+        self.assertTrue(self.page.evaluate("document.activeElement.id === 'bn-q'"))
+
+    def cmd(self, i: str, call: str = "run") -> object:
+        return self.page.evaluate(f"bn.commands.find(c => c.id === '{i}').{call}()")
+
+    def key(self, key: str, composing: bool = False) -> None:
+        self.page.evaluate("([key, composing]) => document.body.dispatchEvent(new KeyboardEvent('keydown', "
+                           "{key, isComposing: composing, bubbles: true, cancelable: true}))", [key, composing])
+
+    def test_slash_searches_while_an_ime_composes_as_before(self):
+        self.open(self.write(sections("<p>Alpha one.</p>"), "commands-ime"))
+        self.key("n", composing=True)
+        self.assertFalse(self.page.evaluate("bn.review.isOpen()"), "a composing n stays ignored")
+        self.key("/", composing=True)
+        self.assertTrue(self.page.evaluate("document.activeElement.id === 'bn-q'"), "a composing / still searches")
+
+    def test_availability_follows_the_controls(self):
+        self.revised("commands-when")
+        self.assertFalse(self.cmd("toc", "when"), "the outline is always shown on a wide screen, no Contents button")
+        self.assertTrue(self.cmd("changes.read", "when"))
+        self.assertFalse(self.cmd("search.filter", "when"), "no filter button before a search")
+        self.assertFalse(self.cmd("search.next", "when"))
+        self.page.keyboard.press("/")
+        self.page.keyboard.type("Alpha")
+        self.page.wait_for_function("document.querySelector('#bn-filter').getClientRects().length > 0")
+        self.assertTrue(self.cmd("search.filter", "when"))
+        self.assertTrue(self.cmd("search.next", "when"))
+        self.page.keyboard.press("Escape")
+        self.page.set_viewport_size({"width": 500, "height": 800})
+        self.assertTrue(self.cmd("toc", "when"))
+        self.assertFalse(self.cmd("changes.read", "when"), "a phone screen has no Mark as read button")
+
+    def test_close_and_save_take_the_path_of_esc_and_cmd_enter(self):
+        self.open(self.write(sections("<p>Alpha one.</p>"), "commands-close"))
+        kb = self.page.keyboard
+        kb.press("/")
+        kb.type("Alpha")
+        self.cmd("close")
+        self.assertEqual(self.page.input_value("#bn-q"), "", "close clears the search")
+        self.assertNotEqual(self.page.evaluate("document.activeElement.id"), "bn-q", "close leaves the search")
+        kb.press("c")
+        kb.press("Control+Shift+E")
+        self.cmd("close")
+        self.assertFalse(self.page.evaluate("bn.review.picking()"))
+        self.assertTrue(self.page.evaluate("bn.review.isOpen()"), "in pick mode close leaves only pick mode")
+        self.page.evaluate("""() => { const t = document.querySelector('main p').firstChild, r = document.createRange();
+          r.setStart(t, 0); r.setEnd(t, 5); getSelection().removeAllRanges(); getSelection().addRange(r); }""")
+        kb.press("Control+Shift+M")
+        self.page.wait_for_selector(".anno-pop textarea")
+        kb.type("draft")
+        self.assertEqual(self.page.input_value(".anno-pop textarea"), "draft")
+        self.cmd("close")
+        self.cmd("close")
+        self.assertEqual(self.page.input_value(".anno-pop textarea"), "draft", "a changed Vim draft survives close")
+        self.assertTrue(self.cmd("comment.save", "when"))
+        self.cmd("comment.save")
+        self.assertEqual(self.page.locator(".anno-pop").count(), 0)
+        self.assertEqual(self.page.evaluate("bn.review.counts().comments"), 1)
+        self.assertFalse(self.cmd("comment.save", "when"), "nothing to save outside a box")
+        kb.press("n")
+        self.assertTrue(self.cmd("comment.save", "when"), "Cmd+Enter leaves the general notes")
+        self.cmd("comment.save")
+        self.assertNotEqual(self.page.evaluate("document.activeElement.id"), "bn-notes")
+
+    def send_page(self, doc_id: str, answer) -> None:
+        """A page that can send to an agent session through http://tidemark.test/api/, whose requests go to answer."""
+        send = (TEMPLATE_DIR / "agent-send.js").as_uri()
+        p = self.dir / f"{doc_id}.html"
+        p.write_text(f'<!DOCTYPE html><html lang="en" data-doc-id="{doc_id}"><head><meta charset="utf-8">'
+                     f'<title>T</title><script src="{send}"></script>'
+                     "<script>AgentSend.page({api: 'http://tidemark.test/api/', page: 'p1', new: true})</script>"
+                     f'{HEAD}</head><body><main><h1>T</h1><p>Alpha one.</p></main></body></html>')
+        self.page.route("http://tidemark.test/api/**", answer)
+        self.open(p)
+
+    def test_send_commands_follow_the_send_buttons(self):
+        posts, held = [], []
+        self.send_page("commands-send", lambda route: (posts.append(route.request.post_data), held.append(route)))
+        self.page.evaluate("bn.review.setNotes('a note')")
+        self.assertTrue(self.cmd("send", "when"))
+        self.assertFalse(self.cmd("send.again", "when"), "Start a new agent is hidden on an idle page")
+        self.cmd("send.again")
+        self.page.wait_for_timeout(200)
+        self.assertEqual(posts, [], "a hidden Start a new agent posts nothing")
+        self.cmd("send")
+        self.page.wait_for_function("document.querySelector('#bn-send').disabled")
+        self.assertEqual(len(posts), 1)
+        self.assertFalse(self.cmd("send", "when"), "no send while the Send button is disabled")
+        self.assertFalse(self.cmd("send.again", "when"))
+
+
+    def test_start_a_new_agent_needs_a_shown_start_button(self):
+        posts = []
+
+        def answer(route):
+            posts.append(route.request.post_data)
+            route.fulfill(status=200, content_type="application/json", body='{"route": "none", "state": "none"}')
+        self.send_page("commands-again", answer)
+        self.page.evaluate("bn.review.setNotes('a note')")
+        self.cmd("send")
+        self.page.wait_for_selector(".bn-send-st .anno-btn", state="visible")
+        self.assertTrue(self.cmd("send.again", "when"), "the status line offers Start a new agent")
+        self.page.click(".bn-send-st .x")
+        self.assertFalse(self.cmd("send.again", "when"), "the line is hidden and the panel closed: no Start button")
+        self.cmd("send.again")
+        self.page.wait_for_timeout(200)
+        self.assertEqual(len(posts), 1, "a hidden Start a new agent posts nothing")
+        self.page.keyboard.press("c")
+        self.assertTrue(self.cmd("send.again", "when"), "the panel shows its Start a new agent")
+
+    def test_filter_waits_for_a_query_and_a_dialog_covers_the_bar(self):
+        self.revised("commands-filter")
+        kb = self.page.keyboard
+        self.cmd("search.filter")
+        self.assertEqual(self.page.get_attribute("#bn-filter", "aria-pressed"), "false", "no filter before a search")
+        kb.press("/")
+        kb.type("Alpha")
+        self.page.wait_for_function("document.querySelector('#bn-filter').getClientRects().length > 0")
+        self.assertEqual(self.page.get_attribute("#bn-filter", "aria-pressed"), "false", "a first search filters nothing")
+        self.assertTrue(self.cmd("search.filter", "when"))
+        self.assertTrue(self.cmd("changes.read", "when"))
+        self.cmd("keys")
+        self.assertFalse(self.cmd("search.filter", "when"), "the shortcuts dialog covers Filter")
+        self.assertFalse(self.cmd("changes.read", "when"), "the shortcuts dialog covers Mark as read")
+        self.cmd("changes.read")
+        self.assertEqual(self.page.locator("main .bn-chg-mod").count(), 2, "a covered Mark as read does nothing")
+
+    def test_close_is_offered_only_when_esc_has_something_to_close(self):
+        self.open(self.write(sections("<p>Alpha one.</p>"), "commands-close-when"))
+        kb = self.page.keyboard
+        self.assertFalse(self.cmd("close", "when"), "nothing to close on an idle page")
+        kb.press("/")
+        self.assertTrue(self.cmd("close", "when"), "a focused search")
+        kb.press("Escape")
+        self.assertFalse(self.cmd("close", "when"))
+        kb.press("c")
+        self.assertTrue(self.cmd("close", "when"), "the panel")
+        kb.press("c")
+        kb.press("Control+Shift+E")
+        self.assertTrue(self.cmd("close", "when"), "pick mode")
+        kb.press("Escape")
+        self.assertFalse(self.cmd("close", "when"))
+        self.cmd("keys")
+        self.assertTrue(self.cmd("close", "when"), "the shortcuts dialog")
+        self.cmd("close")
+        self.assertIsNone(self.page.evaluate("bn.review.dialog()"), "close closes the dialog")
+        self.assertFalse(self.cmd("close", "when"))
+        self.page.click("#bn-more")
+        self.assertTrue(self.cmd("close", "when"), "the open More menu")
+        self.cmd("close")
+        self.assertTrue(self.page.evaluate("document.getElementById('bn-menu').hidden"), "close closes the More menu")
+
 class FigureLightbox(Browser):
     def test_pinch_zooms_the_figure_not_the_page(self):
         """A trackpad pinch (a wheel with ctrlKey) in the lightbox zooms the figure around the pointer and leaves the

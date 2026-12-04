@@ -214,7 +214,7 @@
       startNew: startNew,
       resumeAnyway: resumeAnyway,
       again: again,
-      state: function () { return { id: cur && cur.id, phase: cur ? cur.phase : 'idle', text: text, offerNew: !!offer, offer: offer }; }
+      state: function () { return { id: cur && cur.id, phase: cur ? cur.phase : 'idle', text: text, busy: busy(), offerNew: !!offer, offer: offer }; }
     };
   }
 

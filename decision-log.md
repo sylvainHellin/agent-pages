@@ -316,3 +316,12 @@ Rule: `scripts/migrate_template_links.py` restores the original access and modif
 Rejected: leaving the dates and repairing the statuses afterwards (the list order is lost too).
 Source: Sylvain's choice in the Amp artifact "Tidemark page cleanup", 2026-11-30.
 Status: accepted
+
+## 2026-12-04 - Pages are driven by keyboard through one command list, a Space leader, a Cmd+K palette and page Vim motions
+Why: Sylvain uses the mouse more than he likes on pages and wants every command reachable by key, as in Neovim, LazyVim and Obsidian's Vim mode.
+Rule: `report.js` holds one command list (`bn.commands`); an entry is available exactly when the page offers it and runs exactly what its button or key does, and the `?` dialog is built from it.
+Rule: Space is the leader key (Space c, d, n, ? and a Space sequence per command, with a hint after Space); Cmd+K opens the palette everywhere and `:` in Vim normal mode; the first palette covers the page and the app's page bar, the library and board come later; one Vim keys setting covers the boxes and the page.
+Rule: an image pasted into a comment or the notes is stored in `<page>.assets/` next to the page and exported with its absolute home-server path.
+Rejected: keeping the single keys c, d, n behind a separate page Vim mode; Cmd+P (takes printing) and Cmd+Shift+P (Firefox); a second Vim setting for the page; storing pasted images under /var/tmp.
+Source: comment export of `.sync/2026-12-03_keyboard-control.html`, Sylvain's answers of 2026-12-04.
+Status: accepted

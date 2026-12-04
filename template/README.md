@@ -256,9 +256,15 @@ Single keys sidestep the browser's own Cmd+Shift shortcuts on macOS, such as Cmd
 - Cmd+Shift+X: export comments, answers and notes as Markdown to the clipboard (a download when the clipboard is blocked).
 - Cmd+Enter: save a comment, or leave the general notes or an answer box.
 - Ctrl+S: save a comment.
-- Esc: leave pick mode, the search, a comment box or the panel.
+- Esc: leave pick mode, the search, a comment box or the panel; close the outline, a figure or a change note.
 
 The panel lists no shortcuts itself: its Shortcuts link, next to Vim keys, opens the same list as `?`.
+
+Every page command sits in one command list in `report.js`, with an id, a name, its keys (none for most), when it can run and what it does.
+The keys above run through that list and the `?` dialog is built from it in the list's order (a command's `order`; `]` and `[` share one row, Ctrl+S has its own through `keyHelp`, and the Alt+click row for the section chevrons sits before `] [`), so a new key shows up there without a second edit.
+`window.bn.commands` exposes the list read-only: `bn.commands.find(c => c.id === 'changes.read').run()` marks the page read.
+`when()` is true exactly when the page offers the action, its button shown, enabled and not behind a dialog or the figure viewer, and `run()` does what that button or key does, nothing while `when()` is false; Close and Save send Esc and Cmd+Enter to the focused element, so they take the same path as the keys.
+Commands without a key: `toc` (contents), `top`, `search.next`, `search.prev`, `search.filter`, `theme`, `changes.read`, `send`, `send.again` (start a new agent), `download`, `clear`, `restore` (the cleared round) and `vim`.
 
 ### Vim keys
 
