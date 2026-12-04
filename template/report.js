@@ -128,7 +128,11 @@
      An entry: id, name, keys ('n', '?', 'Mod+Shift+X'; Mod is Cmd on macOS, Ctrl elsewhere; empty when no key runs it),
      help (the ? dialog's text, else the name), when() (whether it can run now), run().
      A bare key runs only while no text box has focus and no Cmd, Ctrl or Alt is held; a Mod key runs everywhere.
-     The dispatcher ignores a held key's repeats unless the entry says repeat. A false when() leaves the key to the browser.
+     The dispatcher ignores a held key's repeats unless the entry says repeat. A false when() leaves the key to the next
+     command with it (Enter comments in visual mode, else opens what the cursor is on), else to the browser.
+     vim: true, the keys exist only with Vim keys on; without them the entry has none, in bn.commands and the ? dialog
+     too. A list instead: the keys with Vim keys on, in place of keys (']d' for ']').
+     A key of two characters ('dd', ']c') is a sequence the page cursor reads (setupCursor).
      local: the keys belong to a box or mode (Esc, Cmd+Enter in a comment box), whose own handlers read them; the
      dispatcher skips them, the dialog still lists them and run() sends the key to the focused element.
      ime: the bare key also runs while an input method composes. order: the dialog's and the list's order (an entry
@@ -159,10 +163,12 @@
     (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown',
       { key: key, code: key, ctrlKey: !!ctrl, bubbles: true, cancelable: true }));
   }
+  /* A bare key matches outside a text box; a bare Enter also leaves a focused link or button to press itself. */
   function keyMatches(e, key, ime) {
-    var parts = key.split('+'), k = parts.pop();
+    var parts = key.split('+'), k = parts.pop(), t = e.target;
     if (parts.indexOf('Mod') === -1) {
-      return e.key === k && !e.metaKey && !e.ctrlKey && !e.altKey && (ime || !e.isComposing) && !editable(e.target);
+      return e.key === k && !e.metaKey && !e.ctrlKey && !e.altKey && (ime || !e.isComposing) && !editable(t) &&
+        !(k === 'Enter' && t.closest && t.closest('a[href], button, summary, [role=button]'));
     }
     return (e.metaKey || e.ctrlKey) && (parts.indexOf('Shift') === -1 || e.shiftKey) &&
       (e.key.toLowerCase() === k.toLowerCase() || e.code === 'Key' + k.toUpperCase());
@@ -170,13 +176,18 @@
   /* With Vim keys a bare key that repeats the command's leader (c, d, n, ?) gives way to the page cursor's keys:
      Space and the key run the command instead. */
   function bareKeys(c) {
-    return vimKeys() && c.leader ? c.keys.filter(function (k) { return k !== c.leader; }) : c.keys;
+    return vimKeys() && c.leader ? c.keys.filter(function (k) { return k !== c.leader; }) : ownKeys(c);
+  }
+  function ownKeys(c) {
+    if (!c.vim) return c.keys;
+    if (vimKeys()) return c.vim === true ? c.keys : c.vim;
+    return c.vim === true ? [] : c.keys;
   }
   document.addEventListener('keydown', function (e) {
     for (var i = 0; i < commands.length; i++) {
       var c = commands[i];
       if (c.local || !bareKeys(c).some(function (k) { return keyMatches(e, k, c.ime); })) continue;
-      if (!c.when()) return;
+      if (!c.when()) continue;
       e.preventDefault();
       if (!e.repeat || c.repeat) c.run();
       return;
@@ -194,7 +205,7 @@
   function publish() {
     if (!window.bn) return;
     window.bn.commands = Object.freeze(commands.map(function (c) {
-      return Object.freeze({ id: c.id, name: c.name, keys: Object.freeze(c.keys.slice()), help: c.help || c.name,
+      return Object.freeze({ id: c.id, name: c.name, keys: Object.freeze(ownKeys(c).slice()), help: c.help || c.name,
                              row: c.row || null, keyHelp: Object.freeze(Object.assign({}, c.keyHelp)),
                              leader: c.leader || null, local: !!c.local, when: c.when, run: c.run });
     }));
@@ -216,9 +227,10 @@
   }
 
   /* ---------- Command palette: Cmd+K (Ctrl+K), or : with Vim keys while no text box has focus ----------
-     It lists the commands whose when() is true as it opens, recent ones first (localStorage bn-palette-recent),
-     filtered by a fuzzy match on the name, the id and the help. Up and Down, Ctrl+N and Ctrl+P (and Ctrl+J and Ctrl+K
-     with Vim keys) move; Enter closes it, returns focus where it was and runs the command; Esc only closes it. */
+     It lists the commands whose when() is true as it opens, but for those marked palette: false, recent ones first
+     (localStorage bn-palette-recent), filtered by a fuzzy match on the name, the id and the help. Up and Down,
+     Ctrl+N and Ctrl+P (and Ctrl+J and Ctrl+K with Vim keys) move; Enter closes it, returns focus where it was and
+     runs the command; Esc only closes it. */
   var PAL_RECENT = 'bn-palette-recent', vimKeys = function () { return false; }, pal = null, palSeq = 0;
   function recentIds() {
     try { var a = JSON.parse(localStorage.getItem(PAL_RECENT) || '[]'); return Array.isArray(a) ? a : []; }
@@ -255,7 +267,7 @@
     var prev = document.activeElement, rank = {}, pageSel = window.getSelection();
     var keep = pageSel && pageSel.rangeCount && !pageSel.isCollapsed ? pageSel.getRangeAt(0).cloneRange() : null;
     recentIds().forEach(function (id, i) { rank[id] = i; });
-    var avail = commands.filter(function (c) { return c.when(); });
+    var avail = commands.filter(function (c) { return c.palette !== false && c.when(); });
     function byRecent(a, b) {
       var ra = a.id in rank ? rank[a.id] : 1e9, rb = b.id in rank ? rank[b.id] : 1e9;
       return ra - rb || avail.indexOf(a) - avail.indexOf(b);
@@ -994,10 +1006,10 @@
     $('bn-chg-read').addEventListener('click', function () { api.markRead(); });
     function changed() { return stops.length > 0; }
     var stepRow = 'Next or previous change since your last read';
-    command({ id: 'changes.next', name: 'Next change', keys: [']'], repeat: true, when: changed, order: 90, row: stepRow,
-              help: 'Next change since your last read', run: function () { go(cur + 1); } });
-    command({ id: 'changes.prev', name: 'Previous change', keys: ['['], repeat: true, when: changed, order: 91, row: stepRow,
-              help: 'Previous change since your last read', run: function () { go(cur < 0 ? -1 : cur - 1); } });
+    command({ id: 'changes.next', name: 'Next change', keys: [']'], vim: [']d'], repeat: true, when: changed, order: 90,
+              row: stepRow, help: 'Next change since your last read', run: function () { go(cur + 1); } });
+    command({ id: 'changes.prev', name: 'Previous change', keys: ['['], vim: ['[d'], repeat: true, when: changed, order: 91,
+              row: stepRow, help: 'Previous change since your last read', run: function () { go(cur < 0 ? -1 : cur - 1); } });
     command({ id: 'changes.toggle', leader: 'd', name: 'Show or hide changes', keys: ['d'], when: changed, order: 100,
               help: 'Show or hide the changes since your last read', run: function () { setOn(!on); } });
     command({ id: 'changes.read', leader: 'r', name: 'Mark as read', when: function () { return shown($('bn-chg-read')); },
@@ -1756,7 +1768,7 @@
      it in sight, a key after the reader scrolled it away starts from the screen, a click puts it where it lands, and
      it is drawn as div.bn-cursor over its character. o: { skip, barH(), go(i, quiet), hits() } from the page's search. */
   function setupCursor(main, o) {
-    var rng = null, goal = null, count = '', gPend = false, list = null, frame = 0;
+    var rng = null, goal = null, count = '', gPend = false, list = null, frame = 0, vMode = '', vAt = null, pend = null;
     var box = ui(el('div', 'bn-cursor'));
     box.hidden = true;
     box.setAttribute('aria-hidden', 'true');
@@ -1835,20 +1847,23 @@
     /* Where the Range points, as a place on visible text: a boundary between nodes, or in text that went out of
        sight, moves on to the next visible character (or back to the last one). */
     function cur() {
-      if (!rng) return null;
-      var L = texts(), n = rng.startContainer, k = L.nodes.indexOf(n), p = null, q;
+      var p = rng && placeOf(rng);
+      return p ? set(p) : null;
+    }
+    function placeOf(r) {
+      var L = texts(), n = r.startContainer, k = L.nodes.indexOf(n), p = null, q;
       if (k === -1 && n.nodeType === 3) { list = null; L = texts(); k = L.nodes.indexOf(n); } /* the list may predate it */
       if (k === -1) {
         var lo = 0, hi = L.nodes.length;
         try {
-          while (lo < hi) { var m = (lo + hi) >> 1; if (rng.comparePoint(L.nodes[m], 0) < 0) lo = m + 1; else hi = m; }
+          while (lo < hi) { var m = (lo + hi) >> 1; if (r.comparePoint(L.nodes[m], 0) < 0) lo = m + 1; else hi = m; }
         } catch (e) { lo = 0; }
         if (lo < L.nodes.length) p = { k: lo, i: 0 };
         else if (L.nodes.length) p = { k: L.nodes.length - 1, i: L.nodes[L.nodes.length - 1].nodeValue.length - 1 };
-      } else p = { k: k, i: start(n.nodeValue, Math.min(rng.startOffset, n.nodeValue.length - 1)) };
+      } else p = { k: k, i: start(n.nodeValue, Math.min(r.startOffset, n.nodeValue.length - 1)) };
       if (!p) return null;
-      for (q = p; q; q = step(q, 1)) if (rect(q)) return set(q);
-      for (q = p; q; q = step(q, -1)) if (rect(q)) return set(q);
+      for (q = p; q; q = step(q, 1)) if (rect(q)) return q;
+      for (q = p; q; q = step(q, -1)) if (rect(q)) return q;
       return null;
     }
     /* The cursor's place, or, when the reader scrolled it out of sight, the first line on screen (as Vim keeps it) */
@@ -2035,6 +2050,53 @@
       if (!keepGoal) goal = null;
       show(p);
       redraw();
+      paint();
+    }
+
+    /* ----- Visual mode: v selects from where it started (vAt, a collapsed Range, as the page may change) to the
+       cursor, both characters included; V takes their whole blocks. The selection is the page's own, so the comment
+       keys read it as they read a mouse selection. ----- */
+    function blockEnd(k) {
+      var B = blockEl(k), j = k;
+      while (j + 1 < list.nodes.length && blockEl(j + 1) === B) j++;
+      var s = list.nodes[j].nodeValue;
+      return { k: j, i: start(s, s.length - 1) };
+    }
+    function paint() {
+      if (!vMode) return;
+      var a = placeOf(vAt), L = list, p = cur();
+      if (list !== L) a = placeOf(vAt);
+      if (!a || !p) return;
+      var lo = before(p, a) ? p : a, hi = lo === p ? a : p;
+      if (vMode === 'V') { lo = blockStart(lo.k) || lo; hi = blockEnd(hi.k); }
+      var n = node(hi);
+      window.getSelection().setBaseAndExtent(node(lo), lo.i, n, hi.i + len(n.nodeValue, hi.i));
+    }
+    /* v or V: start that mode, switch to it, or leave it when it is the one on */
+    function visual(m) {
+      if (!m || m === vMode) { leave(); return; }
+      var p = here();
+      if (!p) return;
+      if (!vMode) { vAt = document.createRange(); vAt.setStart(node(p), p.i); vAt.collapse(true); }
+      vMode = m;
+      redraw();
+      paint();
+    }
+    function leave() {
+      if (!vMode) return;
+      vMode = ''; vAt = null;
+      window.getSelection().removeAllRanges();
+    }
+    document.addEventListener('mousedown', function () { vMode = ''; vAt = null; }, true);
+
+    /* Two-key commands (dd, ]c, ]d): a first key of one is only a prefix, as in Vim, and waits for the second
+       without a time limit. A second key that makes no command's key drops the prefix and acts on its own. */
+    function seq(keys) {
+      for (var i = 0; i < commands.length; i++) {
+        var c = commands[i];
+        if (ownKeys(c).some(function (s) { return s.length === 2 && (keys.length === 2 ? s === keys : s.charAt(0) === keys); })) return c;
+      }
+      return null;
     }
 
     /* Ctrl+D, U, F: scroll by dy and take the cursor along the lines it scrolled past, so it keeps its place on screen */
@@ -2074,6 +2136,7 @@
       rng.collapse(true);
       goal = null;
       redraw();
+      paint();
       return true;
     }
 
@@ -2089,9 +2152,16 @@
       if (!vimKeys() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229 || lead || leadBlocked() ||
           editable(t) || !(t === document.body || t === document.documentElement || main.contains(t))) return;
       if (/^(Shift|Control|Alt|Meta|CapsLock)$/.test(k)) return;
+      if (pend) {
+        var two = seq(pend + k);
+        pend = null;
+        if (two) { consume(e); count = ''; two.run(); return; }
+      }
+      if (k === 'Escape' && vMode) { consume(e); leave(); return; }
       if (gPend) { gPend = false; if (k === 'g') k = 'gg'; else count = ''; }
       if (/^[1-9]$/.test(k) || (k === '0' && count)) { consume(e); count += k; return; }
       if (k === 'g') { consume(e); gPend = true; return; }
+      if (k.length === 1 && !e.repeat && seq(k)) { consume(e); count = ''; pend = k; return; }
       var given = +count, times = Math.min(given || 1, 999), q;
       count = '';
       if (k === 'n' || k === 'N') { consume(e); while (times--) toMatch(k === 'n' ? 1 : -1, false); return; }
@@ -2106,7 +2176,7 @@
       else for (; times-- && !same(q = fn(p) || p, p); ) p = q;
       moveTo(p, k === 'j' || k === 'k');
     }, true);
-    window.addEventListener('blur', function () { count = ''; gPend = false; });
+    window.addEventListener('blur', function () { count = ''; gPend = false; pend = null; });
 
     /* A click in the text puts the cursor on the character under the pointer */
     main.addEventListener('mouseup', function (e) {
@@ -2133,6 +2203,7 @@
 
     function sync() {
       if (vimKeys() && !cur()) { texts(); var p = onScreen(); if (p) set(p); }
+      if (!vimKeys()) leave();
       redraw();
     }
     function save() {
@@ -2163,7 +2234,8 @@
         if (p) moveTo(p);
       }
     };
-    return { save: save, restore: restore, toMatch: toMatch, scroll: scroll, sync: sync };
+    return { save: save, restore: restore, toMatch: toMatch, scroll: scroll, sync: sync, range: window.bnCursor.range,
+             place: window.bnCursor.place, visual: visual, leave: leave, mode: function () { return vimKeys() ? vMode : ''; } };
   }
 
   /* ================= Vim keys for review textareas (on by default) ================= */
@@ -3008,6 +3080,7 @@
       if (popVim) popVim.reset();
       qVims.forEach(function (v) { v.reset(); });
       page.cursor.sync();
+      publish();
     }
     vimBox.addEventListener('change', function () { setVim(vimBox.checked); });
     vimTop.addEventListener('click', function () { setVim(!vimOn); });
@@ -3148,7 +3221,7 @@
     function escapable() {
       var lb = $('bn-lightbox');
       return !!modal || picking || document.activeElement === $('bn-q') || !!pop || !addBtn.hidden || doneBox() ||
-        drawer.classList.contains('open') || document.body.classList.contains('bn-toc-open') ||
+        drawer.classList.contains('open') || document.body.classList.contains('bn-toc-open') || !!page.cursor.mode() ||
         (!!lb && !lb.hidden) || !!document.querySelector('.bn-chg-pop') || !$('bn-menu').hidden;
     }
     command({ id: 'close', name: 'Close', keys: ['Esc'], local: true, order: 110, when: escapable,
@@ -3169,6 +3242,90 @@
     command({ id: 'clear', leader: 'x', name: 'Clear all', help: 'Delete all comments, answers and notes on this page', run: askClear });
     command({ id: 'restore', leader: 'u', name: 'Restore cleared round', when: function () { return !!prevArchive(); }, run: restorePrev });
     command({ id: 'vim', leader: 'v', name: 'Vim keys', help: 'Turn Vim keys in the text boxes on or off', run: function () { setVim(!vimOn); } });
+
+    /* The page cursor's keys on comments, with Vim keys while nothing else has the keyboard: v and V select from
+       the cursor (setupCursor), c comments on that selection as on a mouse selection, Enter acts on what the
+       cursor is on, and the cursor reads the two-key ones (]c, dd). */
+    function free() {
+      var a = document.activeElement, lb = $('bn-lightbox');
+      return vimKeys() && !modal && !picking && !pop && (!lb || lb.hidden) &&
+        (!a || a === document.body || a === document.documentElement || (main.contains(a) && !editable(a)));
+    }
+    function under(sel) {
+      var r = page.cursor.range(), t = r && r.startContainer.parentElement.closest(sel);
+      return t && main.contains(t) ? t : null;
+    }
+    function onComment() { var m = under('mark.anno'); return m && byId(m.getAttribute('data-anno')); }
+    function firstText(n) { return document.createTreeWalker(n, NodeFilter.SHOW_TEXT).nextNode(); }
+    /* The commented passage whose start is the nearest after the cursor (d 1) or before it (d -1) */
+    function passage(d) {
+      var r = page.cursor.range(), seen = {}, hit = null;
+      if (!r) return null;
+      [].some.call(main.querySelectorAll('mark.anno'), function (m) {
+        var id = m.getAttribute('data-anno'), t = firstText(m);
+        if (seen[id] || !t || !byId(id)) return false;
+        seen[id] = true;
+        var at = r.comparePoint(t, 0);
+        if (at < 0 && d < 0) hit = m;
+        if (at > 0 && d > 0) { hit = m; return true; }
+        return at > 0;
+      });
+      return hit;
+    }
+    function toPassage(d) {
+      var m = passage(d);
+      if (!m) return;
+      var det = m.closest('details');
+      while (det) { det.open = true; det = det.parentNode.closest ? det.parentNode.closest('details') : null; }
+      page.reveal(m);
+      page.cursor.place(firstText(m), 0);
+    }
+    function openUnder() {
+      var t = under('mark.anno, a[href], figure.fig');
+      if (!t) return null;
+      if (t.matches('mark.anno')) return byId(t.getAttribute('data-anno')) ? t : null;
+      if (t.matches('a')) return t;
+      return t.querySelector(':scope > img, :scope > svg, :scope > .fig-body');
+    }
+    function visual() { return free() && !!page.cursor.mode(); }
+    function normal() { return free() && !page.cursor.mode(); }
+    command({ id: 'visual', vim: true, name: 'Select by character', keys: ['v'], order: 120,
+              help: 'Select from the cursor; the cursor keys extend it, <kbd>Esc</kbd> or <kbd>v</kbd> leaves',
+              when: function () { return free() && !!page.cursor.range(); }, run: function () { page.cursor.visual('v'); } });
+    command({ id: 'visual.block', vim: true, name: 'Select by block', keys: ['V'], order: 121,
+              help: 'Select whole paragraphs, list items or rows from the cursor',
+              when: function () { return free() && !!page.cursor.range(); }, run: function () { page.cursor.visual('V'); } });
+    /* palette: false, as the palette lists Comment on the selection (comment.selection) for any selection */
+    command({ id: 'visual.comment', vim: true, palette: false, name: 'Comment on the selection', keys: ['c', 'Enter'],
+              order: 122,
+              help: 'In a selection made with <kbd>v</kbd> or <kbd>V</kbd>: comment on it',
+              when: function () { return visual() && !!liveRange(); },
+              run: function () { startText(liveRange()); } });
+    command({ id: 'visual.copy', vim: true, name: 'Copy the selection', keys: ['y'], order: 123,
+              help: 'In a selection made with <kbd>v</kbd> or <kbd>V</kbd>: copy it', when: visual,
+              run: function () {
+                var sel = window.getSelection(), s = sel.toString(), r = sel.getRangeAt(0);
+                page.cursor.leave();
+                page.cursor.place(r.startContainer, r.startOffset); /* as in Vim, the cursor goes to the start */
+                copyText(s, function (ok) { say(ok ? 'Copied the selection' : 'Could not copy the selection'); });
+              } });
+    command({ id: 'comment.next', vim: true, name: 'Next comment', keys: [']c'], order: 124, row: 'Next or previous comment',
+              when: function () { return free() && !!passage(1); }, run: function () { toPassage(1); } });
+    command({ id: 'comment.prev', vim: true, name: 'Previous comment', keys: ['[c'], order: 125, row: 'Next or previous comment',
+              when: function () { return free() && !!passage(-1); }, run: function () { toPassage(-1); } });
+    command({ id: 'cursor.open', vim: true, name: 'Open what the cursor is on', keys: ['Enter'], order: 126,
+              help: 'On a comment: edit it; on a link: follow it; on a figure: enlarge it',
+              when: function () { return normal() && !!openUnder(); },
+              run: function () {
+                var t = openUnder();
+                if (t.matches('mark.anno')) openEditor(byId(t.getAttribute('data-anno')), null, t.getBoundingClientRect());
+                else t.click();
+              } });
+    command({ id: 'comment.delete', vim: true, name: 'Delete the comment', keys: ['dd'], order: 127,
+              help: 'Delete the comment the cursor is on', when: function () { return normal() && !!onComment(); },
+              run: function () { deleteComment(onComment()); } });
+    command({ id: 'comment.undo', vim: true, name: 'Undo the delete', keys: ['u'], order: 128,
+              help: 'Bring back the last deleted comment', when: function () { return normal() && !!undone; }, run: undoDelete });
     vimKeys = function () { return vimOn; };
     page.cursor.sync();
     function showKeys() {
@@ -3473,6 +3630,20 @@
       save(); refresh();
       return c;
     }
+    /* The popover's Delete and dd; u puts the last deleted comment back where it was in the list. */
+    var undone = null;
+    function deleteComment(c) {
+      for (var i = 0; i < store.length; i++) {
+        if (store[i].id === c.id) { undone = { c: store.splice(i, 1)[0], i: i }; break; }
+      }
+      save(); closePop(); refresh();
+    }
+    function undoDelete() {
+      if (!undone) return;
+      store.splice(Math.min(undone.i, store.length), 0, undone.c);
+      undone = null;
+      save(); refresh();
+    }
     function openEditor(existing, ctx, rect) {
       closePop();
       var data = existing || ctx;
@@ -3498,10 +3669,7 @@
         var del = el('button', 'anno-btn danger', 'Delete');
         del.type = 'button';
         row.appendChild(del);
-        del.addEventListener('click', function () {
-          store = store.filter(function (c) { return c.id !== existing.id; });
-          save(); closePop(); refresh();
-        });
+        del.addEventListener('click', function () { deleteComment(existing); });
       }
       var foot = el('div', 'anno-foot');
       var ind = el('span', 'vim-mode');
@@ -3570,7 +3738,7 @@
     }
     var lastRange = null, selT = 0;
     function showAdd() {
-      var r = picking ? null : liveRange();
+      var r = picking || page.cursor.mode() ? null : liveRange();
       if (!r) { addBtn.hidden = true; return; }
       lastRange = r.cloneRange();
       var rect = r.getBoundingClientRect();
@@ -3582,6 +3750,7 @@
     function startText(range) {
       var ctx = contextOf(range), rect = range.getBoundingClientRect();
       addBtn.hidden = true;
+      page.cursor.leave(); /* a selection made with v or V is done with */
       /* Clear the page selection before the editor takes focus: clearing it afterwards drops the textarea caret. */
       var sel = window.getSelection();
       if (sel) sel.removeAllRanges();

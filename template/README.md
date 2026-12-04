@@ -257,7 +257,7 @@ Single keys sidestep the browser's own Cmd+Shift shortcuts on macOS, such as Cmd
 - `c`: open or close the panel.
 - `/`: focus the search.
 - `?`: list every shortcut in a dialog; `?` or Esc closes it.
-- `]` and `[`: jump to the next or previous change since the last read.
+- `]` and `[`: jump to the next or previous change since the last read (`]d` and `[d` with Vim keys on).
 - `d`: show or hide the change marks.
 - Cmd+Shift+M: comment on the selected text.
 - Cmd+Shift+E: start or leave pick mode.
@@ -306,6 +306,10 @@ Ctrl+D and Ctrl+U scroll half a page and Ctrl+F nearly a whole page, and the cur
 `/` focuses the search, Enter puts the cursor on the first match from it (Shift+Enter the last one before it) and gives the page back, and `n N` go to the next and previous match from the cursor, wrapping around.
 The view scrolls to keep the cursor in sight, the cursor follows its character through a resize, and it skips folded sections, closed details and hidden text.
 The cursor never enters the bar, the outline, the panel or a text box, and Esc out of a box leaves it where it was.
+`v` selects from the cursor by character and `V` by whole block; the motions extend the selection, which shows as the page's own, and Esc or a second `v` or `V` leaves.
+In a selection, `c` or Enter opens the comment box on it exactly as a mouse selection and Add comment do, and `y` copies it and puts the cursor at its start.
+`]` and `[` are only prefixes there, as in Vim, and wait for the next key without a time limit: `]c` and `[c` go to the start of the next or previous commented passage, opening its folded section or closed details, and `]d` and `[d` step through the changes; any other key drops the prefix and acts on its own.
+On a commented passage Enter opens its comment and `dd` deletes it as the comment box's Delete does, and `u` brings back the last deleted comment with its text and anchor; on a link Enter follows it, and on a figure it opens the figure as a click does.
 Because `d`, `n` and `?` are Vim keys there, Space followed by `c`, `d`, `n` or `?` opens the panel, the change marks, the general notes or the shortcuts, and the bare keys do nothing; with Vim keys off the bare keys work as listed under Shortcuts.
 
 ## Reading it

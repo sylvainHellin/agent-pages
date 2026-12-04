@@ -1435,7 +1435,8 @@ class Leader(Browser):
         self.assertEqual(self.page.evaluate("bnChanges.state().cur"), cur, "the repeats of ] are swallowed too")
         kb.up("]")
         kb.press("]")
-        self.assertNotEqual(self.page.evaluate("bnChanges.state().cur"), cur, "after its keyup ] is Next change again")
+        kb.press("d")
+        self.assertNotEqual(self.page.evaluate("bnChanges.state().cur"), cur, "after its keyup ]d is Next change again")
 
     def test_space_then_ctrl_d_or_f_ends_the_sequence_and_scrolls(self):
         # report.js stops the keydown on window in the capture phase, so the listener that keeps it for the
@@ -1844,6 +1845,353 @@ class PageCursor(Browser):
         self.assertTrue(self.after().startswith("tail"), "w skips invisible and editable text: " + self.after())
         self.keys("g", "g", "3", "G")
         self.assertEqual(self.spot(), ["  abc  ", 2], "3G goes to the third block")
+
+
+FIG = ('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">'
+       '<rect width="400" height="200" fill="%23ccd"/></svg>')
+VISUAL_BODY = ("<h2>First</h2><p>Alpha one, two-three four.</p><p>Beta <b>bold</b>word end.</p>"
+               "<p>See <a href='#target'>the link</a> here.</p>"
+               f"<figure class='fig'><img src='{FIG}' alt=''><figcaption>Figure caption.</figcaption></figure>"
+               "<p>Gamma five six.</p><p id='target'>Target paragraph.</p>"
+               "<h2>Second</h2>" + FILLER + "<p>Omega last line.</p>")
+# a comment on the first occurrence of text, through the same anchor code as a selection
+ADD = """([text, body]) => { const w = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+  let n; while ((n = w.nextNode())) { const i = n.nodeValue.indexOf(text); if (i === -1) continue;
+    const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + text.length);
+    return bn.review.addForRange(r, body).id; }
+  throw new Error('no ' + text); }"""
+SELECTED = "() => getSelection().toString().replace(/\\s+/g, ' ').trim()"
+NEW_KEYS = ["visual", "visual.block", "visual.comment", "visual.copy", "comment.next", "comment.prev", "cursor.open",
+            "comment.delete", "comment.undo"]
+
+
+class PageVisual(Browser):
+    """With Vim keys on, v and V select from the page cursor, c or Enter comments on the selection like a mouse
+    selection, y copies it, ]c [c step through the comments, Enter acts on what the cursor is on, dd deletes the
+    comment under the cursor and u brings it back."""
+
+    at, keys, after = PageCursor.at, PageCursor.keys, PageCursor.after
+
+    def setUp(self):
+        super().setUp()
+        self.open(self.write(VISUAL_BODY, "visual"))
+        self.page.evaluate("bn.review.vim(true)")
+
+    def comments(self) -> list:
+        return self.page.evaluate("bn.review.comments()")
+
+    def when(self) -> dict:
+        return self.page.evaluate("ids => Object.fromEntries(bn.commands.filter(c => ids.includes(c.id))"
+                                  ".map(c => [c.id, c.when()]))", NEW_KEYS)
+
+    def test_v_w_c_comments_like_a_mouse_selection(self):
+        # the mouse: from the left half of A in Alpha to the right half of the o in one
+        box = """([text, i]) => { const w = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+          let n; while ((n = w.nextNode())) { const j = n.nodeValue.indexOf(text); if (j === -1) continue;
+            const r = document.createRange(); r.setStart(n, j + i); r.setEnd(n, j + i + 1); return r.getBoundingClientRect().toJSON(); } }"""
+        a, o = self.page.evaluate(box, ["Alpha", 0]), self.page.evaluate(box, ["Alpha one", 6])
+        y = (a["top"] + a["bottom"]) / 2
+        self.page.mouse.move(a["left"] + 1, y)
+        self.page.mouse.down()
+        self.page.mouse.move(o["right"] - 1, y, steps=5)
+        self.page.mouse.up()
+        self.assertEqual(self.page.evaluate(SELECTED), "Alpha o")
+        self.page.click(".anno-add")
+        self.page.keyboard.type("Note")
+        self.page.keyboard.press("Control+Enter")
+        mouse = self.comments()
+        export = self.page.evaluate("bn.review.markdown()")
+        self.assertEqual(len(mouse), 1)
+        self.page.click("mark.anno")
+        self.page.click(".anno-pop .danger")
+        self.assertEqual(self.comments(), [])
+
+        self.at("Alpha")
+        self.keys("v", "w")
+        self.assertEqual(self.page.evaluate(SELECTED), "Alpha o", "v selects from the cursor to the character it moved to")
+        self.assertTrue(self.when()["visual.comment"])
+        self.keys("c")
+        self.assertTrue(self.page.evaluate("document.activeElement === bn.review.editor().querySelector('textarea')"),
+                        "the comment box opens with the focus")
+        self.assertEqual(self.page.evaluate("bn.review.editor().querySelector('textarea').value"), "",
+                         "the c that opened it is not typed into it")
+        self.page.keyboard.type("Note")
+        self.page.keyboard.press("Control+Enter")
+        keyed = self.comments()
+
+        def drop(c: dict) -> dict:
+            return {k: v for k, v in c.items() if k not in ("id", "created")}
+
+        self.assertEqual([drop(c) for c in keyed], [drop(c) for c in mouse], "the same anchor and quote")
+        self.assertEqual(self.page.evaluate("bn.review.markdown()"), export, "the same export")
+        self.assertFalse(self.when()["visual.comment"], "commenting leaves visual mode")
+
+    def test_V_selects_whole_blocks_and_y_copies(self):
+        self.page.evaluate("navigator.clipboard.writeText = t => { window.copied = t; return Promise.resolve(); }")
+        self.at("two-three")
+        self.keys("V")
+        self.assertEqual(self.page.evaluate(SELECTED), "Alpha one, two-three four.", "V takes the whole block")
+        self.keys("j")
+        self.assertEqual(self.page.evaluate(SELECTED), "Alpha one, two-three four. Beta boldword end.")
+        self.keys("Enter")
+        self.assertIsNotNone(self.page.evaluate("bn.review.editor()"), "Enter comments too")
+        self.page.keyboard.type("Both")
+        self.page.keyboard.press("Control+Enter")
+        quote = self.comments()[0]["quote"]
+        self.assertTrue(quote.startswith("Alpha one") and quote.endswith("word end."), quote)
+        self.at("Gamma")
+        self.keys("v", "e", "y")
+        self.assertEqual(self.page.evaluate("window.copied"), "Gamma")
+        self.assertEqual(self.page.evaluate(SELECTED), "", "y leaves visual mode")
+        self.keys("v", "l")
+        self.assertEqual(self.page.evaluate(SELECTED), "Ga")
+        self.keys("Escape")
+        self.assertEqual(self.page.evaluate(SELECTED), "", "Esc leaves visual mode")
+        self.keys("V", "V")
+        self.assertEqual(self.page.evaluate(SELECTED), "", "a second V leaves too")
+        self.keys("l")
+        self.assertTrue(self.after().startswith("mma"), "the cursor moves on its own again")
+
+    def test_mod_shift_m_in_visual_mode_leaves_it(self):
+        self.page.evaluate("navigator.clipboard.writeText = t => { window.copied = t; return Promise.resolve(); }")
+        self.at("Gamma")
+        self.keys("v", "e", "Control+Shift+M")
+        self.assertIsNotNone(self.page.evaluate("bn.review.editor()"), "the comment box opens")
+        self.keys("Escape", "Escape")  # Vim's normal mode in the box, then the box closes
+        self.assertIsNone(self.page.evaluate("bn.review.editor()"))
+        self.assertFalse(self.when()["visual.copy"], "commenting left visual mode")
+        self.keys("y")
+        self.assertIsNone(self.page.evaluate("window.copied"))
+        self.assertNotIn("Copied", self.page.evaluate("document.querySelector('.bn-toast').textContent + "
+                                                      "document.querySelector('.anno-status').textContent"))
+
+    def test_the_palette_offers_comment_on_the_selection_once_in_visual_mode(self):
+        self.at("Gamma")
+        self.keys("v", "e", "Control+k")
+        names = self.page.evaluate("[...document.querySelectorAll('.bn-pal-opt .bn-pal-name')].map(n => n.textContent)")
+        self.assertEqual(names.count("Comment on the selection"), 1, names)
+
+    def test_bracket_c_steps_through_comments_in_page_order(self):
+        for text in ["Omega", "Beta", "Gamma five"]:  # stored out of page order
+            self.page.evaluate(ADD, [text, "x"])
+        self.at("Alpha")
+        self.keys("]", "c")
+        self.assertTrue(self.after().startswith("Beta"), self.after())
+        self.keys("]", "c")
+        self.assertTrue(self.after().startswith("Gamma"), self.after())
+        self.keys("]", "c")
+        self.assertTrue(self.after().startswith("Omega"), self.after())
+        self.assertTrue(self.page.evaluate("""() => { const r = [...document.querySelectorAll('mark.anno')]
+          .find(m => m.textContent === 'Omega').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }"""),
+                        "the page scrolls to it")
+        self.keys("[", "c")
+        self.assertTrue(self.after().startswith("Gamma"), self.after())
+        self.at("five")
+        self.keys("[", "c")
+        self.assertTrue(self.after().startswith("Gamma"), "[c inside a passage goes to its start")
+        self.keys("[", "c")
+        self.assertTrue(self.after().startswith("Beta"), self.after())
+        self.assertFalse(self.when()["comment.prev"], "no comment before the first one")
+
+    def test_bracket_c_opens_a_folded_section_and_back(self):
+        self.page.evaluate(ADD, ["Beta", "x"])
+        self.page.evaluate(ADD, ["Omega", "y"])
+        omega = "[...document.querySelectorAll('mark.anno')].find(m => m.textContent === 'Omega').getClientRects().length > 0"
+        self.page.evaluate("document.querySelectorAll('main .bn-fold')[1].click()")  # folds Second; focus stays on body
+        self.assertFalse(self.page.evaluate(omega))
+        self.at("Gamma")
+        self.keys("]", "c")
+        self.assertTrue(self.after().startswith("Omega"), self.after())
+        self.assertTrue(self.page.evaluate(omega), "the section opens")
+        self.keys("[", "c")
+        self.assertTrue(self.after().startswith("Beta"), self.after())
+
+    def test_bracket_c_opens_closed_details_and_back(self):
+        self.open(self.write("<h2>First</h2><p>Alpha one.</p><p>Beta two.</p><details><summary>More</summary>"
+                             "<p>Delta inside.</p></details><p>Text after the details.</p>", "visual-details"))
+        self.page.evaluate("bn.review.vim(true)")
+        self.page.evaluate(ADD, ["Beta", "x"])
+        self.page.evaluate(ADD, ["Delta", "y"])
+        self.at("Alpha")
+        self.keys("]", "c", "]", "c")
+        self.assertTrue(self.page.evaluate("document.querySelector('details').open"), "the details open")
+        self.assertTrue(self.after().startswith("Delta"), self.after())
+        self.keys("[", "c")
+        self.assertTrue(self.after().startswith("Beta"), self.after())
+
+    def test_keys_work_after_a_click_on_a_fold_chevron_or_a_link(self):
+        self.page.evaluate(ADD, ["Beta", "x"])
+        self.page.focus("main a[href='#target']")
+        self.at("Alpha")
+        self.keys("]", "c")
+        self.assertTrue(self.after().startswith("Beta"), "]c goes to the comment with the focus on a link")
+        self.page.click("main .bn-fold")
+        self.page.click("main .bn-fold")  # folds First and opens it again; the chevron keeps the focus
+        self.assertTrue(self.page.evaluate("document.activeElement.matches('main .bn-fold')"))
+        self.at("Gamma")
+        self.keys("v", "l")
+        self.assertEqual(self.page.evaluate(SELECTED), "Ga", "v selects with the focus on the chevron")
+
+    def test_enter_on_a_focused_link_or_chevron_keeps_its_default(self):
+        self.page.evaluate(ADD, ["Beta", "x"])
+        self.at("Beta")
+        self.page.focus("main a[href='#target']")
+        self.keys("Enter")
+        self.assertIsNone(self.page.evaluate("bn.review.editor()"), "the comment under the cursor stays closed")
+        self.assertEqual(self.page.evaluate("location.hash"), "#target", "Enter follows the focused link")
+        beta = "document.querySelector('mark.anno').getClientRects().length > 0"
+        self.assertTrue(self.page.evaluate(beta))
+        self.at("Beta")
+        self.page.focus("main .bn-fold")
+        self.keys("Enter")
+        self.assertIsNone(self.page.evaluate("bn.review.editor()"))
+        self.assertFalse(self.page.evaluate(beta), "Enter folds the section of the focused chevron")
+
+    def revised(self, doc_id: str) -> None:
+        """VISUAL_BODY read once, then revised in Alpha and Omega, with Vim keys and a comment on Gamma ahead."""
+        p = self.write(VISUAL_BODY, doc_id)
+        self.open(p)
+        changed = VISUAL_BODY.replace("Alpha one,", "Alpha one changed,").replace("Omega last", "Omega changed last")
+        p.write_text(page_html(changed, doc_id))
+        self.open(p)
+        self.page.evaluate("bn.review.vim(true)")
+        self.page.evaluate(ADD, ["Gamma five", "x"])
+        self.at("Alpha")
+
+    def test_bracket_d_steps_through_the_changes_at_once(self):
+        self.revised("visual-changes")
+        self.keys("]", "d")
+        self.page.wait_for_function("bnChanges.state().cur === 0", timeout=200)
+        self.keys("]", "d")
+        self.page.wait_for_function("bnChanges.state().cur === 1", timeout=200)
+        self.keys("[", "d")
+        self.page.wait_for_function("bnChanges.state().cur === 0", timeout=200)
+        self.keys("]")
+        self.page.wait_for_timeout(1200)
+        self.assertEqual(self.page.evaluate("bnChanges.state().cur"), 0, "a lone ] waits for its second key")
+        keys = "Object.fromEntries(bn.commands.map(c => [c.id, c.keys]))"
+        self.assertEqual([self.page.evaluate(keys)[i] for i in ["changes.next", "changes.prev"]], [["]d"], ["[d"]])
+        self.keys("Escape", " ", "?")
+        rows = dict(self.page.evaluate("""() => [...document.querySelectorAll('.bn-keys dt')].map(dt =>
+          [dt.textContent.replace(/\\s+/g, ' ').trim(), dt.nextElementSibling.textContent.trim()])"""))
+        self.assertEqual(rows["]d [d"], "Next or previous change since your last read")
+        self.assertNotIn("] [", rows)
+        self.keys("Escape", "Control+K")
+        self.page.keyboard.type("next change")
+        self.assertEqual(self.page.evaluate("""() => [...document.querySelectorAll('.bn-pal-opt')]
+          .find(o => o.querySelector('.bn-pal-name').textContent === 'Next change')
+          .querySelector('.bn-pal-keys').textContent.trim()"""), "]d")
+        self.keys("Escape")
+        self.page.evaluate("bn.review.vim(false)")
+        self.assertEqual(self.page.evaluate(keys)["changes.next"], ["]"])
+
+    def test_a_bracket_then_another_key_steps_no_change(self):
+        self.revised("visual-bracket-j")
+        self.keys("]", "j")
+        self.assertEqual(self.page.evaluate("bnChanges.state().cur"), -1)
+        self.keys("[", "j")
+        self.assertEqual(self.page.evaluate("bnChanges.state().cur"), -1)
+
+    def test_with_vim_keys_off_a_bracket_steps_at_once(self):
+        self.revised("visual-bracket-off")
+        self.page.evaluate("bn.review.vim(false)")
+        self.keys("]")
+        self.assertEqual(self.page.evaluate("bnChanges.state().cur"), 0)
+        self.keys("]")
+        self.assertEqual(self.page.evaluate("bnChanges.state().cur"), 1)
+        self.keys("[")
+        self.assertEqual(self.page.evaluate("bnChanges.state().cur"), 0)
+
+    def test_dd_deletes_the_comment_and_u_restores_it(self):
+        self.page.evaluate(ADD, ["Beta", "first"])
+        self.page.evaluate(ADD, ["Gamma five", "Keep me"])
+        before = self.comments()
+        self.at("Alpha")
+        self.keys("d", "d")
+        self.assertEqual(self.comments(), before, "dd off a comment deletes nothing")
+        self.at("five")
+        self.assertTrue(self.when()["comment.delete"])
+        self.assertFalse(self.when()["comment.undo"])
+        self.keys("d", "d")
+        self.assertEqual([c["body"] for c in self.comments()], ["first"])
+        self.assertEqual(self.page.locator("mark.anno").count(), 1)
+        self.assertTrue(self.when()["comment.undo"])
+        self.keys("u")
+        self.assertEqual(self.comments(), before, "u brings back the comment with its text and anchor")
+        self.assertEqual(self.page.locator("mark.anno").count(), 2)
+        self.assertFalse(self.when()["comment.undo"])
+
+    def test_u_restores_a_comment_deleted_with_the_mouse(self):
+        self.page.evaluate(ADD, ["Beta", "first"])
+        self.page.evaluate(ADD, ["Gamma five", "Keep me"])
+        before = self.comments()
+        self.page.click("mark.anno >> text=Gamma five")
+        self.page.click(".anno-pop .danger")
+        self.assertEqual([c["body"] for c in self.comments()], ["first"])
+        self.assertTrue(self.when()["comment.undo"])
+        self.keys("u")
+        self.assertEqual(self.comments(), before, "u brings back the comment the popover's Delete removed")
+        self.assertEqual(self.page.locator("mark.anno").count(), 2)
+
+    def test_enter_follows_a_link_opens_a_comment_and_enlarges_a_figure(self):
+        self.page.evaluate(ADD, ["Beta", "Note B"])
+        self.at("the link")
+        self.keys("Enter")
+        self.assertEqual(self.page.evaluate("location.hash"), "#target")
+        self.at("Beta")
+        self.keys("Enter")
+        self.assertTrue(self.page.evaluate("""() => { const t = bn.review.editor().querySelector('textarea');
+          return document.activeElement === t && t.value === 'Note B'; }"""), "the comment opens for editing")
+        self.keys("Escape", "Escape")  # the box starts in insert mode: Esc to normal, then Esc closes it
+        self.assertIsNone(self.page.evaluate("bn.review.editor()"))
+        self.at("Figure caption")
+        self.keys("Enter")
+        self.assertTrue(self.page.is_visible("#bn-lightbox .lb-media"), "the figure opens as on a click")
+        self.keys("Escape")
+        self.at("Gamma")
+        self.assertFalse(self.when()["cursor.open"], "plain text has nothing to open")
+
+    def test_typing_in_the_comment_box_keeps_the_keys(self):
+        self.page.evaluate(ADD, ["Beta", "B"])
+        self.at("Beta")
+        self.keys("Enter")
+        self.page.keyboard.type(" v V y c dd u ]c [c")
+        self.page.keyboard.press("Enter")
+        self.assertEqual(self.page.evaluate("bn.review.editor().querySelector('textarea').value"), "B v V y c dd u ]c [c\n")
+        self.assertEqual([c["body"] for c in self.comments()], ["B"])
+        self.assertEqual(self.page.evaluate(SELECTED), "")
+
+    def test_new_keys_are_commands_with_their_keys(self):
+        self.page.evaluate(ADD, ["Beta", "B"])
+        self.at("Beta")
+        w = self.when()
+        self.assertTrue(w["visual"] and w["visual.block"] and w["cursor.open"] and w["comment.delete"])
+        self.assertFalse(w["visual.comment"] or w["visual.copy"] or w["comment.undo"] or w["comment.next"])
+        keys = self.page.evaluate("Object.fromEntries(bn.commands.map(c => [c.id, c.keys]))")
+        self.assertEqual([keys[i] for i in NEW_KEYS],
+                         [["v"], ["V"], ["c", "Enter"], ["y"], ["]c"], ["[c"], ["Enter"], ["dd"], ["u"]])
+        self.keys(" ", "?")
+        rows = self.page.evaluate("[...document.querySelectorAll('.bn-keys dt')].map(dt => dt.textContent.replace(/\\s+/g, ' ').trim())")
+        for k in ["v", "V", "c or Enter", "y", "]c [c", "Enter", "dd", "u"]:
+            self.assertIn(k, rows)
+
+    def test_with_vim_keys_off_the_keys_do_nothing(self):
+        self.page.evaluate("bn.review.vim(false)")
+        self.page.evaluate(ADD, ["Beta", "B"])
+        self.page.evaluate("navigator.clipboard.writeText = t => { window.copied = t; return Promise.resolve(); }")
+        for k in ["v", "w", "V", "y", "Enter", "d", "d", "u", "]"]:
+            self.page.keyboard.press(k)
+        self.assertEqual(self.page.evaluate(SELECTED), "")
+        self.assertIsNone(self.page.evaluate("bn.review.editor()"))
+        self.assertIsNone(self.page.evaluate("window.copied"))
+        self.assertEqual(len(self.comments()), 1)
+        self.assertFalse(any(self.when().values()))
+        keyed = self.page.evaluate("bn.commands.filter(c => c.keys.length).map(c => c.id)")
+        self.assertFalse(set(keyed) & set(NEW_KEYS), "no new key in bn.commands")
+        self.page.keyboard.press("?")
+        rows = self.page.evaluate("[...document.querySelectorAll('.bn-keys dt')].map(dt => dt.textContent.trim())")
+        self.assertNotIn("v", rows)
+        self.assertNotIn("dd", rows)
 
 
 class InApp(Browser):
