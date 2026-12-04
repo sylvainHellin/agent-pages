@@ -1839,11 +1839,13 @@ CLIP = """async ([sel, how, label]) => {
   box.dispatchEvent(ev);
   return ev.defaultPrevented;
 }"""
-# Holds the page's image uploads until release(i) lets the i-th held one (the oldest by default) through.
+# Holds the page's image uploads until release(i) lets the i-th held one (the oldest by default) through,
+# or fail(i) answers it with a server error.
 HOLD = """() => {
   const f = window.fetch, held = [];
-  window.fetch = (u, o) => String(u).includes('/api/assets') ? new Promise(r => held.push(() => r(f(u, o)))) : f(u, o);
+  window.fetch = (u, o) => String(u).includes('/api/assets') ? new Promise(r => held.push(x => r(x || f(u, o)))) : f(u, o);
   window.release = i => held.splice(i || 0, 1)[0]();
+  window.fail = i => held.splice(i || 0, 1)[0](new Response('{"error": "disk full"}', { status: 500 }));
 }"""
 SERVED_HEAD = '<link rel="stylesheet" href="/_template/report.css"><script src="/_template/report.js"></script>'
 PASTE_BODY = "<h2>Budget</h2><p id='p1'>The budget grows by ten percent next year.</p>"
@@ -1982,6 +1984,61 @@ class PasteImage(Browser):
         self.assertNotIn("uploading", v)
         s, e = self.page.evaluate("() => { const t = document.querySelector('.anno-pop textarea'); return [t.selectionStart, t.selectionEnd]; }")
         self.assertEqual(v[s:e], "beta", "the reader's selection stays")
+
+    def test_one_undo_takes_the_image_out(self):
+        """Ctrl+Z after an upload removes the whole image reference and leaves nothing in its place."""
+        self.page.goto(self.serve())
+        self.page.wait_for_selector(".bn-bar")
+        box = self.comment_box()
+        box.type("See:")
+        self.page.evaluate(CLIP, [".anno-pop textarea", "paste", "one"])
+        (one,) = self.shots(1)
+        self.assertEqual(box.input_value(), f"See:\n![image]({one})\n")
+        self.page.keyboard.press("Control+z")
+        self.assertEqual(box.input_value(), "See:")
+        self.page.keyboard.press("Control+s")
+        self.page.wait_for_selector(".anno-pop", state="hidden")
+        md = self.page.evaluate("bn.review.markdown()")
+        self.assertIn("See:", md)
+        self.assertNotIn("](", md)
+
+    def test_notes_change_only_by_the_image_while_it_uploads(self):
+        """The general notes are read-only during an upload, so nothing half-done is saved or survives a reload."""
+        self.page.goto(self.serve())
+        self.page.wait_for_selector(".bn-bar")
+        self.page.evaluate(HOLD)
+        self.page.evaluate("bn.review.open(true)")
+        self.page.evaluate("bn.review.setNotes('Overall fine.\\n')")
+        self.page.focus("#bn-notes")
+        self.page.evaluate(CLIP, ["#bn-notes", "paste", "one"])
+        self.page.keyboard.type("More")
+        self.assertEqual(self.page.evaluate("bn.review.notes()"), "Overall fine.\n")
+        self.assertEqual(self.page.get_attribute("#bn-notes", "aria-busy"), "true", "the box shows the upload")
+        self.page.reload()
+        self.page.wait_for_selector(".bn-bar")
+        self.assertEqual(self.page.evaluate("bn.review.notes()"), "Overall fine.\n")
+
+    def test_failed_upload_leaves_the_text_as_it_was(self):
+        """A failed upload unlocks the box with its text and selection untouched, also when Save waited for it."""
+        self.page.goto(self.serve())
+        self.page.wait_for_selector(".bn-bar")
+        self.page.evaluate(HOLD)
+        box = self.comment_box()
+        box.fill("alpha beta gamma")
+        sel = "() => { const t = document.querySelector('.anno-pop textarea'); return [t.selectionStart, t.selectionEnd]; }"
+        self.page.evaluate("document.querySelector('.anno-pop textarea').setSelectionRange(6, 10)")
+        self.page.evaluate(CLIP, [".anno-pop textarea", "paste", "one"])
+        self.page.evaluate("fail()")
+        self.page.wait_for_function("() => document.querySelector('.bn-toast').textContent.includes('did not upload')")
+        self.assertEqual(box.input_value(), "alpha beta gamma")
+        self.assertEqual(self.page.evaluate(sel), [6, 10])
+        self.assertFalse(self.page.evaluate("document.querySelector('.anno-pop textarea').readOnly"))
+        # the same paste over "beta", then Save, then the upload fails
+        self.page.evaluate(CLIP, [".anno-pop textarea", "paste", "two"])
+        self.page.click(".anno-pop .anno-btn.primary")
+        self.page.evaluate("fail()")
+        self.page.wait_for_selector(".anno-pop", state="hidden")
+        self.assertIn("alpha beta gamma", self.page.evaluate("bn.review.markdown()"))
 
     def test_vim_normal_mode_keeps_the_character_under_the_cursor(self):
         self.page.goto(self.serve())
