@@ -36,6 +36,11 @@ ASSET_EXT = {
     ".css", ".js", ".mjs", ".json", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp",
     ".avif", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".mp4", ".webm", ".pdf",
 }
+# Images a reader pastes into a comment box, by their first bytes; a page's pasted images live in <stem>.assets/
+# beside it and are served with it (Index.is_allowed), though the page does not reference them.
+PASTED_MAGIC = ((b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"), (b"GIF87a", ".gif"), (b"GIF89a", ".gif"))
+PASTED_EXT = {".png", ".jpg", ".gif", ".webp"}
+PASTED_DIR = ".assets"
 SKIP_DIRS = {"node_modules", "__pycache__", "site-packages", "venv", "_site", "dist"}
 # The one hidden folder name that is served: a repo's .sync, where agents save the pages a person reads
 # (a git repo inside a root, such as ~/Documents/basenord). Hidden folders inside it stay private.
@@ -134,6 +139,13 @@ def review_key(doc_id: str | None, url: str) -> str:
 def review_id(key: str) -> str:
     """The review record of a key, safe as a file name and in /api/reviews/<id>."""
     return "r" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
+
+
+def pasted_ext(data: bytes) -> str | None:
+    """The file extension of a PNG, JPEG, GIF or WebP image judged by its first bytes; None for anything else."""
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return next((ext for magic, ext in PASTED_MAGIC if data.startswith(magic)), None)
 
 
 def hidden(parts) -> bool:
@@ -374,12 +386,20 @@ class Index:
         if servable(real, self.site.roots) is None:
             return False
         with self.lock:
-            if real in self.allowed:
+            if real in self.allowed or self._pasted(real):
                 return True
         if self._rescan_on_miss():
             with self.lock:
-                return real in self.allowed
+                return real in self.allowed or self._pasted(real)
         return False
+
+    def _pasted(self, real: Path) -> bool:
+        """An image pasted into a page's comments: <stem>.assets/<image> beside an allowed page <stem>.html."""
+        folder = real.parent
+        if real.suffix.lower() not in PASTED_EXT or not folder.name.endswith(PASTED_DIR):
+            return False
+        stem = folder.name[:-len(PASTED_DIR)]
+        return any(folder.parent / (stem + ext) in self.allowed for ext in PAGE_EXT)
 
     def review_of(self, real: Path) -> dict | None:
         """The review record of a listed report: {id, key, shared: the other pages with its key}; None for others."""

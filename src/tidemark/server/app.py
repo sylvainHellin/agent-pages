@@ -22,6 +22,11 @@
                                  `tidemark open` waits for before it opens the server's copy
   GET/POST /api/reviews/<id>     answers, comments, notes of a report page (409 when its data-doc-id is shared);
                                  POST {"data", "at"}: 409 {"stale": true} when another device saved since "at"
+  POST /api/assets?page=<url>    raw image body pasted into a comment or the notes of a page the server serves
+                                 (PNG, JPEG, GIF, WebP by magic bytes; at most 10 MB): saved beside the page as
+                                 <stem>.assets/<YYYYmmdd-HHMMSS>-<sha8>.<ext>, a name the server makes;
+                                 {"path": absolute file path, "url": where the page loads it}; 403 other origin,
+                                 404 page not served, 400 empty, 413 too large (unread), 415 not an image
   GET  /lessons/<slug>/...       a lesson page and its figures; /lessons/_assets/... shared CSS/JS
   GET  /api/projects             open projects and areas of the vault
   GET  /api/theme.css            the app theme's tokens, renamed --pg-*, for the app's own colours and fonts (theme.py)
@@ -57,6 +62,7 @@ import mimetypes
 import re
 import sys
 import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -66,7 +72,7 @@ from .. import REPO, TEMPLATE_DIR
 from ..config import Config, ConfigError
 from . import agents, jobs, library
 from .theme import app_theme_css
-from .reports import ASSET_EXT, PAGE_EXT, Index, Site, hidden, page_kind, review_id
+from .reports import ASSET_EXT, PAGE_EXT, PASTED_DIR, Index, Site, hidden, page_kind, pasted_ext, review_id
 
 UI = REPO / "apps" / "ui" / "dist"  # one Vite build (base './') served at / and at /app/
 ROOT_ICONS = {"/favicon.ico", "/favicon.png", "/apple-touch-icon.png"}  # from the template, for every page
@@ -77,6 +83,7 @@ REVIEW_JS = "/_template/review-sync.js"
 SEND_JS = "/_template/agent-send.js"
 HEAD_RE = re.compile(r"<head(?:\s[^>]*)?>", re.I)
 CHARSET_RE = re.compile(r"<meta\b[^>]*\bcharset\b[^>]*>", re.I)
+PASTE_LIMIT = 10 * 1024 * 1024  # bytes of one image pasted into a comment box
 
 
 def _js_arg(value: dict) -> str:
@@ -290,14 +297,17 @@ class Handler(BaseHTTPRequestHandler):
             boot["send"] = send
         return boot
 
-    def _page_status(self, url: str):
-        """The version of a page the server would serve, for `tidemark open`."""
+    def _page_real(self, url: str) -> Path | None:
+        """The file behind a page's server URL: a page under a root or a lesson, else None."""
         if url.startswith("/lessons/"):  # /lessons/<slug>/ or /lessons/<slug>/index.html
             parts = url[len("/lessons/"):].strip("/").split("/")
-            real = library.page_file(parts[0]) if parts[1:] in ([], ["index.html"]) else None
-        else:
-            found = self.index.page_file(url)
-            real = found[0] if found else None
+            return library.page_file(parts[0]) if parts[1:] in ([], ["index.html"]) else None
+        found = self.index.page_file(url)
+        return found[0] if found else None
+
+    def _page_status(self, url: str):
+        """The version of a page the server would serve, for `tidemark open`."""
+        real = self._page_real(url)
         if real is None:
             return self._json({"error": "no such page"}, HTTPStatus.NOT_FOUND)
         try:
@@ -306,6 +316,36 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "no such page"}, HTTPStatus.NOT_FOUND)
         r = self.index.review_of(real.resolve())
         return self._json({"sha256": digest, "shared": r["shared"] if r else []})
+
+    def _paste(self, page: str):
+        """An image pasted into a comment box of a page, saved beside it as <stem>.assets/<time>-<hash>.<ext>."""
+        if not self._same_origin():
+            return self._json({"error": "cross-origin request refused"}, HTTPStatus.FORBIDDEN)
+        real = self._page_real(page)
+        if real is None:
+            return self._json({"error": "no such page"}, HTTPStatus.NOT_FOUND)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n > PASTE_LIMIT:  # refused before reading: the connection closes with the body unread
+            return self._json({"error": f"images up to {PASTE_LIMIT // 1024 // 1024} MB"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+        if n <= 0:
+            return self._json({"error": "no image"}, HTTPStatus.BAD_REQUEST)
+        data = self.rfile.read(n)
+        ext = pasted_ext(data)
+        if ext is None:
+            return self._json({"error": "only PNG, JPEG, GIF and WebP images"}, HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+        folder = real.parent / (real.stem + PASTED_DIR)
+        name = time.strftime("%Y%m%d-%H%M%S-") + hashlib.sha256(data).hexdigest()[:8] + ext
+        try:
+            folder.mkdir(exist_ok=True)
+            (folder / name).write_bytes(data)
+        except OSError as e:
+            return self._json({"error": f"could not save the image: {e.strerror or e}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+        slug = self._lesson_slug(real)
+        url = f"/lessons/{quote(slug)}/{quote(folder.name)}/{name}" if slug else self.site.url_for(folder / name)
+        return self._json({"path": str(folder / name), "url": url})
 
     def _stale(self, e: "jobs.StaleReview"):
         return self._json({"error": str(e), "stale": True, "updated": e.updated}, HTTPStatus.CONFLICT)
@@ -516,6 +556,8 @@ class Handler(BaseHTTPRequestHandler):
         p = unquote(urlsplit(self.path).path)
         if p == "/api/send" or p.startswith("/api/agents/"):
             return self._agents_post(p)
+        if p == "/api/assets":
+            return self._paste(parse_qs(urlsplit(self.path).query).get("page", [""])[0])
         if p.startswith("/api/lessons/") and p.endswith("/feedback"):
             # the lesson page's review export (answers, comments, notes) -> a revise job for the agent
             if not self._same_origin():

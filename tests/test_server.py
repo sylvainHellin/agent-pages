@@ -26,6 +26,10 @@ from tidemark import cli, config, lessons
 from tidemark.server import app, jobs, library, reports
 
 SLUG = "2026-01-02_test-lesson"
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 24  # the first bytes of each image type are what the server checks
+GIF = b"GIF89a" + b"\0" * 24
+JPEG = b"\xff\xd8\xff\xe0" + b"\0" * 24
+WEBP = b"RIFF\x20\0\0\0WEBPVP8 " + b"\0" * 16
 PAGE = """<!doctype html><html><head><title>Budget review</title>
 <link rel="stylesheet" href="file:///Users/someone/code/tidemark/template/report.css">
 <script src="file:///home/someone/code/tidemark/template/report.js"></script>
@@ -912,6 +916,74 @@ class ServerRoutes(unittest.TestCase):
         (self.home / "docs" / "area" / "plain.html").write_text(PLAIN_PAGE.replace("Answer.", "Revised answer."))
         self.assertNotEqual(self.head_etag(path), before)
         self.assertEqual(self.get(path, headers={"If-None-Match": before})[0], 200)
+
+    def paste(self, page: str, body: bytes, query: str = "", headers: dict | None = None) -> tuple[int, dict]:
+        status, out, _ = self.get("/api/assets?page=" + quote(page, safe="") + query, body,
+                                  {"Content-Type": "application/octet-stream", **(headers or {})})
+        return status, json.loads(out or b"{}") if out.startswith(b"{") else {}
+
+    def test_pasted_image_stored_next_to_its_page(self):
+        status, r = self.paste("/documents/area/plain.html", PNG, "&name=../../evil.png")
+        self.assertEqual(status, 200, r)
+        path = Path(r["path"])
+        self.assertTrue(path.is_absolute())
+        self.assertEqual(path.parent, self.home / "docs" / "area" / "plain.assets")
+        self.assertEqual(path.suffix, ".png")
+        self.assertNotIn("evil", path.name)  # the server names the file, never the client
+        self.assertFalse((self.home / "evil.png").exists())
+        self.assertEqual(path.read_bytes(), PNG)
+        self.assertEqual(r["url"], "/documents/area/plain.assets/" + path.name)
+        self.assertEqual(self.get(r["url"]), (200, PNG, "image/png"))
+        # each image keeps its own file, with the extension of its real type
+        for body, ext in ((GIF, ".gif"), (JPEG, ".jpg"), (WEBP, ".webp")):
+            status, r2 = self.paste("/documents/area/plain.html", body)
+            self.assertEqual(status, 200, r2)
+            self.assertEqual(Path(r2["path"]).suffix, ext)
+            self.assertEqual(Path(r2["path"]).read_bytes(), body)
+        self.assertEqual(len(list(path.parent.iterdir())), 4)
+
+    def test_pasted_image_on_a_lesson(self):
+        status, r = self.paste(f"/lessons/{SLUG}/", PNG)
+        self.assertEqual(status, 200, r)
+        self.assertEqual(Path(r["path"]).parent, self.cfg.lessons_dir / SLUG / "index.assets")
+        self.assertEqual(r["url"], f"/lessons/{SLUG}/index.assets/{Path(r['path']).name}")
+        self.assertEqual(self.get(r["url"])[0], 200)
+
+    def test_pasted_images_served_only_beside_their_page(self):
+        status, r = self.paste("/documents/area/plain.html", PNG)
+        folder = Path(r["path"]).parent
+        (folder / "data.py").write_text("print('no')")
+        self.assertEqual(self.get("/documents/area/plain.assets/data.py")[0], 404)
+        orphan = self.home / "docs" / "area" / "nopage.assets"
+        orphan.mkdir()
+        (orphan / "x.png").write_bytes(PNG)
+        self.assertEqual(self.get("/documents/area/nopage.assets/x.png")[0], 404)
+
+    def test_paste_refuses_what_is_not_an_image(self):
+        for body in (b"just text", b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+                     b"%PDF-1.7\n", b"RIFF\0\0\0\0WAVEfmt "):
+            self.assertEqual(self.paste("/documents/area/plain.html", body)[0], 415, body)
+        self.assertEqual(self.paste("/documents/area/plain.html", b"")[0], 400)
+        self.assertFalse((self.home / "docs" / "area" / "plain.assets").exists())
+
+    def test_paste_refuses_an_oversize_body_unread(self):
+        import http.client
+        conn = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=5)
+        conn.putrequest("POST", "/api/assets?page=" + quote("/documents/area/plain.html", safe=""))
+        conn.putheader("Content-Length", str(10 * 1024 * 1024 + 1))
+        conn.endheaders()  # no body sent: the answer comes from the header alone
+        self.assertEqual(conn.getresponse().status, 413)
+        conn.close()
+        self.assertFalse((self.home / "docs" / "area" / "plain.assets").exists())
+
+    def test_paste_only_for_pages_the_server_serves(self):
+        for page in ("/documents/area/../area/plain.html", "/documents/../docs/area/plain.html",
+                     "/documents/.hidden/x.html", "/nosuchroot/x.html", "/documents/area/missing.html",
+                     "/documents/area/reports/figures/chart.png", "/lessons/../area/plain.html",
+                     "/lessons/no-such-lesson/", "", "/etc/passwd"):
+            self.assertEqual(self.paste(page, PNG)[0], 404, page)
+        self.assertEqual(self.paste("/documents/area/plain.html", PNG, headers={"Origin": "http://evil.example"})[0], 403)
+        self.assertFalse((self.home / "docs" / "area" / "plain.assets").exists())
 
 
 if __name__ == "__main__":
