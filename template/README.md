@@ -267,9 +267,10 @@ The keys above run through that list and the `?` dialog is built from it in the 
 Commands without a key: `toc` (contents), `top`, `search.next`, `search.prev`, `search.filter`, `theme`, `changes.read`, `send`, `send.again` (start a new agent), `download`, `clear`, `restore` (the cleared round) and `vim`.
 
 Cmd+K (Ctrl+K outside macOS) opens the command palette on every page, also from a text box; with Vim keys on, `:` opens it too while no text box has focus.
+It does not open over a dialog or the figure viewer, and keys an input method is composing with stay with the input method.
 It lists the commands whose `when()` is true, each with its name and keys, the ones run last first (localStorage `bn-palette-recent`).
 Typing filters them: letters in order in the name or the id, or the typed text in the help.
-Up and Down or Ctrl+N and Ctrl+P move (with Vim keys also Ctrl+J and Ctrl+K), Enter runs the command, Esc or Cmd+K closes the palette and puts focus back where it was.
+Up and Down or Ctrl+N and Ctrl+P move (with Vim keys also Ctrl+J and Ctrl+K), Enter runs the command, Esc or Cmd+K closes the palette and puts focus and the page's selection back where they were.
 `bn.palette.open()`, `bn.palette.close()` and `bn.palette.isOpen()` drive it from a script.
 
 `bn.addCommand({ id, name, run, when, help, keys, order })` adds a command from outside the page to the same list, so the palette and `bn.commands` show it like the page's own; only `id`, `name` and `run` are required.

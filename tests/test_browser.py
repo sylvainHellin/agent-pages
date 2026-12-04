@@ -1286,9 +1286,11 @@ class FigureLightbox(Browser):
         self.assertTrue(self.page.is_visible("#bn-lightbox"), "the click that ends a drag does not close the lightbox")
 
 
-class AppStatusMenu(Browser):
-    """The status button the app puts into a page's bar, in the built app (apps/ui/dist) served by `tidemark serve`
-    against a temporary roots and lessons folder."""
+class InApp(Browser):
+    """A page in the built app (apps/ui/dist) served by `tidemark serve` against a temporary roots and lessons
+    folder; DOC_ID names the page."""
+
+    DOC_ID = "in-app"
 
     def setUp(self):
         if not (UI_DIST / "index.html").exists():
@@ -1297,9 +1299,9 @@ class AppStatusMenu(Browser):
         docs = self.dir / "docs"
         docs.mkdir()
         (docs / "page.html").write_text(
-            '<!DOCTYPE html><html lang="en" data-doc-id="status-menu"><head><meta charset="utf-8"><title>Status</title>'
+            f'<!DOCTYPE html><html lang="en" data-doc-id="{self.DOC_ID}"><head><meta charset="utf-8"><title>Page</title>'
             '<link rel="stylesheet" href="/_template/report.css"><script src="/_template/report.js"></script>'
-            '</head><body><main><h1>Status</h1><p>Text.</p></main></body></html>')
+            '</head><body><main><h1>Page</h1><p>Text.</p></main></body></html>')
         self.lessons = self.dir / "lessons"
         self._env = mock.patch.dict(os.environ, {"HOME": str(self.dir)})
         self._env.start()
@@ -1318,10 +1320,17 @@ class AppStatusMenu(Browser):
         super().tearDown()
 
     def open_app(self):
+        """Open the page in the app and wait for the status button the app puts into its bar."""
         self.page.goto(self.base + "/#/r/documents%2Fpage.html")
         self.frame = self.page.frame_locator("iframe")
         self.status = self.frame.locator(".bn-app-status")
         self.status.wait_for()
+
+
+class AppStatusMenu(InApp):
+    """The status button the app puts into a page's bar."""
+
+    DOC_ID = "status-menu"
 
     def items(self) -> list[str]:
         return [t.strip() for t in self.frame.get_by_role("menu", name="Status").get_by_role("menuitem").all_inner_texts()]
@@ -1564,7 +1573,9 @@ class Palette(Browser):
         self.assertEqual(self.page.evaluate("bn.review.notes()"), "draft more")
 
     def test_add_command_replaces_by_id_and_returns_a_remover(self):
-        ids = lambda: self.page.evaluate("bn.commands.map(c => c.id)")  # noqa: E731
+        def ids() -> list[str]:
+            return self.page.evaluate("bn.commands.map(c => c.id)")
+
         self.assertEqual(ids().count("test.red"), 1)
         self.page.evaluate("""() => { window.undo = bn.addCommand({ id: 'test.red', name: 'Paint crimson',
           help: 'Paint the page crimson', run: () => { document.body.dataset.paint = 'crimson'; } }); }""")
@@ -1577,6 +1588,64 @@ class Palette(Browser):
         self.assertNotIn("test.red", ids())
         self.page.keyboard.press("Control+K")
         self.assertNotIn("Paint crimson", self.names())
+
+    def test_comment_on_the_selection_comments_on_the_text_selected_before_it_opened(self):
+        self.page.evaluate("""() => { const t = [...document.querySelectorAll('main p')]
+            .find(p => p.textContent.startsWith('Alpha')).firstChild;
+          const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, 9);
+          getSelection().removeAllRanges(); getSelection().addRange(r); }""")
+        kb = self.page.keyboard
+        kb.press("Control+K")
+        kb.type("comment on the selection")
+        self.assertEqual(self.names()[0], "Comment on the selection")
+        kb.press("Enter")
+        self.assertFalse(self.is_open())
+        self.page.wait_for_selector(".anno-pop textarea", timeout=2000)
+        self.assertEqual(self.page.text_content(".anno-pop .quote"), "Alpha one")
+
+    def test_it_does_not_open_over_the_figure_viewer(self):
+        img = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"/>'
+        self.open(self.write(sections(f'<figure class="fig"><img src="{img}" alt=""><figcaption>C.</figcaption></figure>'),
+                             "palette-lightbox"))
+        self.page.click("figure.fig img")
+        self.assertTrue(self.page.is_visible("#bn-lightbox"))
+        self.page.keyboard.press("Control+K")
+        self.assertFalse(self.is_open(), "Cmd+K over the figure viewer opens nothing")
+        self.assertFalse(self.page.evaluate("bn.palette.open()"))
+
+    def test_keys_an_input_method_composes_with_reach_it(self):
+        self.page.keyboard.press("Control+K")
+        compose = """k => document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
+          { key: k, isComposing: true, bubbles: true, cancelable: true }))"""
+        self.page.evaluate(compose, "Escape")
+        self.assertTrue(self.is_open(), "Esc while composing cancels the composition, not the palette")
+        self.page.evaluate(compose, "ArrowDown")
+        self.assertEqual(self.page.evaluate("document.querySelector('.bn-pal-opt[aria-selected=true]').id.endsWith('-0')"),
+                         True, "an arrow while composing does not move the selection")
+
+
+class AppPalette(InApp):
+    """Cmd+K in the app opens the page's palette, which lists the app's page-bar commands."""
+
+    DOC_ID = "app-palette"
+
+    def test_mod_k_in_the_app_opens_the_page_palette_and_esc_gives_focus_back(self):
+        self.open_app()
+        inner = self.page.frames[1]
+        is_open = "() => bn.palette.isOpen()"
+        self.page.evaluate("document.activeElement && document.activeElement.blur()")
+        self.assertEqual(self.page.evaluate("document.activeElement.tagName"), "BODY", "focus starts in the app")
+        self.page.evaluate("""() => window.dispatchEvent(new KeyboardEvent('keydown',
+          { key: 'k', code: 'KeyK', ctrlKey: true, isComposing: true, bubbles: true, cancelable: true }))""")
+        self.assertFalse(inner.evaluate(is_open), "Cmd+K while an input method composes opens nothing")
+        self.page.keyboard.press("Control+K")
+        self.assertTrue(inner.evaluate(is_open))
+        names = inner.evaluate("[...document.querySelectorAll('.bn-pal-opt .bn-pal-name')].map(n => n.textContent)")
+        self.assertIn("Status: Done", names)
+        self.page.keyboard.press("Escape")
+        self.assertFalse(inner.evaluate(is_open))
+        self.assertEqual(self.page.evaluate("document.activeElement.tagName"), "BODY", "Esc gives the focus back to the app")
+        self.assertFalse(inner.evaluate("document.hasFocus()"))
 
 
 if __name__ == "__main__":

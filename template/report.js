@@ -238,8 +238,12 @@
   function openPalette(o) {
     o = o || {};
     if (pal) return pal;
-    if (modal) return null;
-    var prev = document.activeElement, rank = {};
+    var lb = $('bn-lightbox');
+    if (modal || (lb && !lb.hidden)) return null;
+    /* The palette's box takes the focus and with it the page's selection; close() gives both back, so a command
+       listed for the selection (Comment on the selection) runs on it. */
+    var prev = document.activeElement, rank = {}, pageSel = window.getSelection();
+    var keep = pageSel && pageSel.rangeCount && !pageSel.isCollapsed ? pageSel.getRangeAt(0).cloneRange() : null;
     recentIds().forEach(function (id, i) { rank[id] = i; });
     var avail = commands.filter(function (c) { return c.when(); });
     function byRecent(a, b) {
@@ -312,10 +316,11 @@
     function onKey(e) {
       /* Capture phase on document, as in the dialog: no page shortcut or Vim key runs while the palette is open. */
       e.stopPropagation();
+      if (e.isComposing) return; /* the input method's own keys: arrows pick a candidate, Esc cancels it */
       var k = e.key, ctrl = e.ctrlKey && !e.metaKey && !e.altKey, vimNow = palVim();
       var lower = k.length === 1 ? k.toLowerCase() : k;
       if (k === 'Escape') { e.preventDefault(); close(false); }
-      else if (k === 'Enter' && !e.isComposing) { e.preventDefault(); runSel(); }
+      else if (k === 'Enter') { e.preventDefault(); runSel(); }
       else if (k === 'ArrowDown' || (ctrl && (lower === 'n' || (vimNow && lower === 'j')))) { e.preventDefault(); select(sel + 1); }
       else if (k === 'ArrowUp' || (ctrl && (lower === 'p' || (vimNow && lower === 'k')))) { e.preventDefault(); select(sel - 1); }
       else if ((e.metaKey || e.ctrlKey) && !e.altKey && (lower === 'k' || e.code === 'KeyK')) { e.preventDefault(); close(false); }
@@ -334,6 +339,10 @@
       if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
       modal = null; pal = null;
       if (prev && prev !== document.body && prev.focus && document.contains(prev)) prev.focus({ preventScroll: true });
+      if (keep && document.contains(keep.commonAncestorContainer)) {
+        var s = window.getSelection();
+        if (s) { s.removeAllRanges(); s.addRange(keep); }
+      }
       if (!ran && o.onCancel) o.onCancel();
     }
     document.addEventListener('keydown', onKey, true);

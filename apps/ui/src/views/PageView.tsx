@@ -498,7 +498,8 @@ export function PageView({ url, backHash }: { url: string; backHash: string }) {
   // Cmd+K (Ctrl+K) in the app, outside the page: the page's command palette, which gives focus back on Esc
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key.toLowerCase() !== 'k' && e.code !== 'KeyK')) return
+      if (e.isComposing || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      if (e.key.toLowerCase() !== 'k' && e.code !== 'KeyK') return
       if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[data-slot="popover-content"]')) return
       let w: Window | null | undefined
       try {
@@ -509,8 +510,18 @@ export function PageView({ url, backHash }: { url: string; backHash: string }) {
       }
       e.preventDefault()
       const prev = document.activeElement as HTMLElement | null
+      const frame = frameRef.current
       w!.focus()
-      pageBn(w)!.palette!.open({ onCancel: () => prev?.focus() })
+      /* The page gives focus back only inside its own document; out here the iframe would keep it, so the element
+         that had it takes it again, or (the body had it) the iframe lets go and the app's window takes it. */
+      const back = () => {
+        if (prev && prev !== document.body && document.contains(prev)) prev.focus()
+        if (document.activeElement === frame) {
+          frame?.blur()
+          window.focus()
+        }
+      }
+      pageBn(w)!.palette!.open({ onCancel: back })
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
