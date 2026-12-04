@@ -2255,9 +2255,78 @@
     document.body.appendChild(addBtn);
     var notesVim = vim.attach(notesTa, notesInd);
 
+    /* Pasted images: an image pasted or dropped into a comment box or the general notes goes to the server
+       (POST /api/assets), which saves it beside the page as <stem>.assets/<file> and answers its absolute path.
+       The box gets ![image](<path>) at the caret, so the export tells an agent where the file is, and a strip of
+       thumbnails under it. A paste with text stays the browser's; a page opened from disk has no server to keep
+       the image, so it only says so. */
+    var SHOT_RE = /!\[[^\]]*\]\((?:<([^<>]+)>|([^()\s]+))\)/g, SHOT_MAX = 10 * 1024 * 1024;
+    function pasteImages(ta) {
+      var strip = el('div', 'anno-shots'), shown = null;
+      function show() {
+        var paths = [], m;
+        SHOT_RE.lastIndex = 0;
+        while ((m = SHOT_RE.exec(ta.value))) {
+          var p = m[1] || m[2];
+          if (/\.assets\/[^\/]+\.(png|jpe?g|gif|webp)$/i.test(p)) paths.push(p);
+        }
+        if (paths.join('\n') === shown) return;
+        shown = paths.join('\n');
+        strip.textContent = '';
+        paths.forEach(function (p) {
+          var img = el('img'), seg = p.split('/');
+          img.alt = 'Pasted image ' + seg[seg.length - 1];
+          img.title = p;
+          img.onerror = function () { img.hidden = true; };
+          img.src = seg.slice(-2).map(encodeURIComponent).join('/'); // <stem>.assets/<file>, beside the page
+          strip.appendChild(img);
+        });
+        strip.hidden = !paths.length;
+      }
+      function insert(path) {
+        var a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
+        var text = (a && !/\s$/.test(v.slice(0, a)) ? '\n' : '') + '![image](' + (/[\s()<>]/.test(path) ? '<' + path + '>' : path) + ')'
+          + (/^\n/.test(v.slice(b)) ? '' : '\n');
+        ta.value = v.slice(0, a) + text + v.slice(b);
+        ta.selectionStart = ta.selectionEnd = a + text.length;
+        ta.dispatchEvent(new Event('input')); // the notes grow on input
+        if (ta !== notesTa && ta.scrollHeight > ta.clientHeight) { // a comment box grows to show the long path, up to about twelve lines
+          ta.style.height = Math.min(ta.scrollHeight + ta.offsetHeight - ta.clientHeight, 240) + 'px';
+          ta.scrollTop = ta.scrollHeight;
+        }
+      }
+      function upload(f) {
+        if (f.size > SHOT_MAX) { say('Images up to 10 MB.'); return; }
+        fetch('/api/assets?page=' + encodeURIComponent(location.pathname), { method: 'POST', body: f })
+          .then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (j) {
+              if (!r.ok || !j.path) throw new Error(j.error || 'error ' + r.status);
+              insert(j.path);
+            });
+          })
+          .catch(function (e) { say('The image did not upload: ' + e.message + '.'); });
+      }
+      function take(e, dt) {
+        var files = [].filter.call((dt && dt.files) || [], function (f) { return /^image\/(png|jpeg|gif|webp)$/.test(f.type); });
+        if (!files.length || (e.type === 'paste' && dt.getData('text/plain'))) return;
+        if (e.type === 'drop') e.preventDefault(); // else the browser leaves the page to show the file
+        if (!/^https?:$/.test(location.protocol) || !window.TutorSync) { say('Images paste into the server copy of this page only.'); return; }
+        e.preventDefault();
+        files.forEach(upload);
+      }
+      ta.addEventListener('paste', function (e) { take(e, e.clipboardData); });
+      ta.addEventListener('drop', function (e) { take(e, e.dataTransfer); });
+      ta.addEventListener('input', show);
+      show();
+      return { strip: strip, show: show };
+    }
+    var notesShots = pasteImages(notesTa);
+    notesWrap.insertBefore(notesShots.strip, notesFoot);
+
     /* Notes grow with their content up to half the window; a height dragged by hand becomes the floor. */
     var notesFloor = 0, notesSet = 0;
     function fitNotes() {
+      notesShots.show(); // the notes changed: Clear all, Restore, typing
       if (notesSet && Math.abs(notesTa.offsetHeight - notesSet) > 1) notesFloor = notesTa.offsetHeight;
       var max = Math.max(notesFloor, Math.round(window.innerHeight * 0.5));
       notesTa.style.height = 'auto';
@@ -2755,6 +2824,7 @@
       ta.setAttribute('aria-label', 'Comment');
       ta.placeholder = data.kind === 'el' ? 'Comment on this element' : 'Comment on the selected text';
       pop.appendChild(ta);
+      pop.appendChild(pasteImages(ta).strip);
       var row = el('div', 'row');
       var ok = el('button', 'anno-btn primary', 'Save');
       var cancel = el('button', 'anno-btn', 'Cancel');

@@ -751,6 +751,10 @@ body.bn-picking .bn-main { cursor: crosshair; -webkit-user-select: none; user-se
 .anno-foot { display: flex; align-items: center; gap: .5rem; margin: .35rem 0 0; min-height: 1.15rem; }
 .anno-foot .hint { font-size: .7rem; color: var(--muted); margin-left: auto; text-align: right; }
 .anno-foot .hint.warn { color: var(--accent); }
+/* Thumbnails of the images pasted into a comment box or the general notes, under the box. */
+.anno-shots { display: flex; flex-wrap: wrap; gap: .4rem; margin: .45rem 0 0; }
+.anno-shots img { display: block; max-width: 8rem; max-height: 5.5rem; border: 1px solid var(--line);
+                  border-radius: var(--r-s); background: var(--bg); }
 .vim-mode { font: 600 .66rem/1 var(--font-mono); letter-spacing: .04em; color: var(--muted); padding: .2rem .35rem;
             border: 1px solid var(--line); border-radius: 4px; white-space: nowrap; }
 .vim-mode.normal { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }

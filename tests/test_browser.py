@@ -1812,5 +1812,98 @@ class AppViewPalette(InApp):
         expect(button).to_be_enabled()
 
 
+# A paste into a box: an image drawn on a canvas, or plain text; answers whether the page took over the paste.
+PASTE = """async ([sel, kind]) => {
+  const box = document.querySelector(sel), dt = new DataTransfer();
+  if (kind === 'image') {
+    const c = document.createElement('canvas'); c.width = 240; c.height = 150;
+    const g = c.getContext('2d'); g.fillStyle = '#2a6f97'; g.fillRect(0, 0, 240, 150);
+    g.fillStyle = '#fff'; g.font = '28px sans-serif'; g.fillText('screenshot', 40, 85);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    dt.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+  } else dt.setData('text/plain', 'pasted words');
+  const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+  box.dispatchEvent(ev);
+  return ev.defaultPrevented;
+}"""
+SERVED_HEAD = '<link rel="stylesheet" href="/_template/report.css"><script src="/_template/report.js"></script>'
+PASTE_BODY = "<h2>Budget</h2><p id='p1'>The budget grows by ten percent next year.</p>"
+
+
+class PasteImage(Browser):
+    """An image pasted into a comment box or the general notes goes to the server, beside the page."""
+
+    def serve(self) -> str:
+        home = self.dir.resolve()
+        docs = home / "docs"
+        docs.mkdir()
+        (docs / "review.html").write_text(
+            '<!DOCTYPE html><html lang="en" data-doc-id="paste-image"><head><meta charset="utf-8"><title>T</title>'
+            f'{SERVED_HEAD}</head><body><main><h1>T</h1>{PASTE_BODY}</main></body></html>')
+        for p in (mock.patch.dict(os.environ, {"HOME": str(home)}), mock.patch.object(app.Handler, "log_message", lambda *a: None)):
+            p.start()
+            self.addCleanup(p.stop)
+        cfg = config.Config(path=home / "config.toml", exists=False, roots={"documents": docs}, lessons_dir=home / "lessons")
+        srv, _ = app.build(cfg, "127.0.0.1", 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.docs = docs
+        return "http://127.0.0.1:%d/documents/review.html" % srv.server_address[1]
+
+    def comment_box(self):
+        self.page.click("#p1", click_count=3)
+        self.page.click(".anno-add")
+        return self.page.wait_for_selector(".anno-pop textarea")
+
+    def test_pasted_image_in_a_comment_shows_and_exports_its_path(self):
+        self.page.goto(self.serve())
+        self.page.wait_for_selector(".bn-bar")
+        self.comment_box()
+        self.assertTrue(self.page.evaluate(PASTE, [".anno-pop textarea", "image"]))
+        thumb = self.page.wait_for_selector(".anno-pop .anno-shots img")
+        self.page.wait_for_function("() => document.querySelector('.anno-pop .anno-shots img').naturalWidth > 0")
+        files = list((self.docs / "review.assets").iterdir())
+        self.assertEqual(len(files), 1)
+        self.assertEqual(files[0].suffix, ".png")
+        self.assertIn(f"![image]({files[0]})", self.page.input_value(".anno-pop textarea"))
+        self.assertTrue(thumb.is_visible())
+        # text still pastes the browser's way
+        self.assertFalse(self.page.evaluate(PASTE, [".anno-pop textarea", "text"]))
+        self.page.fill(".anno-pop textarea", self.page.input_value(".anno-pop textarea") + "\nThe chart is cut off here.")
+        self.page.click(".anno-pop .anno-btn.primary")
+        md = self.page.evaluate("bn.review.markdown()")
+        self.assertIn(f"![image]({files[0]})", md)
+        self.assertIn("The chart is cut off here.", md)
+        # the saved comment keeps its image: reopening it shows the thumbnail again
+        self.page.reload()
+        self.page.wait_for_selector(".bn-bar")
+        self.page.click("mark.anno")
+        self.page.wait_for_function("() => { const i = document.querySelector('.anno-pop .anno-shots img'); return i && i.naturalWidth > 0; }")
+
+    def test_pasted_image_in_the_general_notes(self):
+        self.page.goto(self.serve())
+        self.page.wait_for_selector(".bn-bar")
+        self.page.evaluate("bn.review.open(true)")
+        self.page.evaluate("bn.review.setNotes('Overall fine.\\n')")
+        self.assertTrue(self.page.evaluate(PASTE, ["#bn-notes", "image"]))
+        self.page.wait_for_function("() => { const i = document.querySelector('.anno-notes-wrap .anno-shots img'); return i && i.naturalWidth > 0; }")
+        (shot,) = (self.docs / "review.assets").iterdir()
+        self.assertIn(f"![image]({shot})", self.page.evaluate("bn.review.notes()"))
+        self.assertIn(f"![image]({shot})", self.page.evaluate("bn.review.markdown()"))
+
+    def test_standalone_page_leaves_an_image_paste_alone(self):
+        errors = []
+        self.page.on("pageerror", lambda e: errors.append(str(e)))
+        self.open(self.write(PASTE_BODY, "paste-standalone"))
+        box = self.comment_box()
+        box.fill("Kept text")
+        self.assertFalse(self.page.evaluate(PASTE, [".anno-pop textarea", "image"]))
+        self.assertFalse(self.page.evaluate(PASTE, [".anno-pop textarea", "text"]))
+        self.assertEqual(self.page.input_value(".anno-pop textarea"), "Kept text")
+        self.assertEqual(self.page.query_selector_all(".anno-pop .anno-shots img"), [])
+        self.assertEqual(errors, [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -216,6 +216,10 @@ Ways to comment:
 Cmd+Enter (or Ctrl+Enter) or Ctrl+S saves a comment and closes its box.
 Clicking a highlight, a badge or an entry in the panel reopens it for editing or deletion.
 
+An image pasted (Cmd+V or Ctrl+V) or dropped into the comment box or the general notes goes to the server, which saves it beside the page in `<page-stem>.assets/` (PNG, JPEG, GIF or WebP, up to 10 MB).
+The box gets `![image](<absolute path on the server>)` at the cursor and a thumbnail strip under it, so the comment or note keeps the image across reloads and devices, and the export (and Send to agent) gives an agent a path it can open.
+On a page opened from disk there is no server to keep the image, so a pasted image only shows a notice; pasting text works as before everywhere.
+
 The panel lists, top to bottom, the general notes, the comments in document order and the answers.
 Its header counts both, as in "Comments 2 · Answers 1".
 The panel button in the top bar carries only symbols: the comment count, and on a page with question cards a second counter, answered of total ("0/2").
