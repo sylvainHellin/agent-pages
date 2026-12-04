@@ -64,3 +64,12 @@ test('a page without a list entry has no status commands', () => {
   assert.ok(!ids.some((i) => i.startsWith('app.status.')))
   assert.ok(!ids.includes('app.later'))
 })
+
+test('the bar commands carry the leader keys of the key map', () => {
+  const { a } = actions()
+  const leader = Object.fromEntries(barCommands(a).filter((c) => c.leader).map((c) => [c.id, c.leader]))
+  assert.deepEqual(leader, {
+    'app.back': 'b', 'app.copy': 'l', 'app.text.larger': '+', 'app.text.smaller': '-',
+    'app.status.open': 'mo', 'app.status.done': 'md', 'app.status.archived': 'ma',
+  })
+})

@@ -776,10 +776,27 @@ body.bn-picking .bn-main { cursor: crosshair; -webkit-user-select: none; user-se
 .bn-dialog-list { margin: 0 0 .55rem; padding-left: 1.2rem; }
 .bn-dialog-list li { margin: .15rem 0; }
 .bn-dialog-row { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.15rem; }
-.bn-keys { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .5rem 1.1rem; margin: 0 0 .9rem; }
-.bn-keys dt { white-space: nowrap; }
-.bn-keys dd { margin: 0; }
+.bn-keys, .bn-keys-lead { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .5rem 1.1rem; margin: 0 0 .9rem; }
+.bn-keys dt, .bn-keys-lead dt { white-space: nowrap; }
+.bn-keys dd, .bn-keys-lead dd { margin: 0; }
 .bn-dialog kbd { font-size: .76rem; }
+
+/* ============ Leader hint: after Space with Vim keys, the next keys and their commands (report.js) ============ */
+.bn-lead { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 90; width: min(44rem, calc(100vw - 1.5rem));
+           max-height: calc(100vh - var(--bar-h) - 2rem); overflow: auto; background: var(--surface); color: var(--ink);
+           border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: var(--shadow-lg); padding: .75rem .9rem; font-size: .88rem; }
+.bn-lead p { margin: 0; color: var(--muted); font-size: .78rem; }
+.bn-lead kbd { font-size: .74rem; }
+.bn-lead .bn-lead-t { margin-bottom: .5rem; }
+.bn-lead-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: .3rem 1rem; }
+.bn-lead-item { display: flex; align-items: baseline; gap: .55rem; min-width: 0; }
+.bn-lead-item > kbd { flex: none; min-width: 1.5em; text-align: center; color: var(--primary); font-weight: 600; }
+.bn-lead-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bn-lead-item.grp .bn-lead-name { font-weight: 600; }
+.bn-lead-sub { display: inline-flex; gap: .2rem; color: var(--muted); }
+.bn-lead .bn-lead-foot { margin-top: .55rem; }
+@media (max-width: 720px) { .bn-lead { bottom: .5rem; } .bn-lead-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bn-lead-name { white-space: normal; } .bn-lead .bn-lead-foot { display: none; } }
 
 /* ============ Command palette (Cmd+K), built by report.js on the dialog's surface ============ */
 .bn-pal-modal { align-items: flex-start; padding-top: min(14vh, 8rem); }

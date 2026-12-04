@@ -5,6 +5,8 @@ export interface PageCommand {
   id: string
   name: string
   help?: string
+  /** the keys after Space with Vim keys on the page (report.js): 'b', or 'md' for m then d */
+  leader?: string
   when?: () => boolean
   run: () => void
 }
@@ -23,12 +25,12 @@ export interface BarCommandActions {
 }
 
 export function barCommands(a: BarCommandActions): PageCommand[] {
-  const out: PageCommand[] = [{ id: 'app.back', name: 'Back to the list', run: a.back }]
-  if (a.copy) out.push({ id: 'app.copy', name: 'Copy link', help: 'Copy the link to this page in the app', run: a.copy })
+  const out: PageCommand[] = [{ id: 'app.back', name: 'Back to the list', leader: 'b', run: a.back }]
+  if (a.copy) out.push({ id: 'app.copy', name: 'Copy link', leader: 'l', help: 'Copy the link to this page in the app', run: a.copy })
   const s = a.scale
   if (s) {
-    out.push({ id: 'app.text.larger', name: 'Larger text', when: () => s.now() < s.max - 0.001, run: () => s.set(s.now() + s.step) })
-    out.push({ id: 'app.text.smaller', name: 'Smaller text', when: () => s.now() > s.min + 0.001, run: () => s.set(s.now() - s.step) })
+    out.push({ id: 'app.text.larger', name: 'Larger text', leader: '+', when: () => s.now() < s.max - 0.001, run: () => s.set(s.now() + s.step) })
+    out.push({ id: 'app.text.smaller', name: 'Smaller text', leader: '-', when: () => s.now() > s.min + 0.001, run: () => s.set(s.now() - s.step) })
   }
   if (a.earlier) out.push({ id: 'app.earlier', name: 'Earlier lesson', help: a.earlier.title, run: a.earlier.go })
   if (a.later) out.push({ id: 'app.later', name: 'Later lesson', help: a.later.title, run: a.later.go })
@@ -37,7 +39,7 @@ export function barCommands(a: BarCommandActions): PageCommand[] {
   const st = a.status
   if (st) {
     for (const v of st.settable) {
-      out.push({ id: `app.status.${v}`, name: `Status: ${st.label[v]}`, help: `Set the page's status to ${st.label[v]}`, when: () => st.now !== v, run: () => st.set(v) })
+      out.push({ id: `app.status.${v}`, name: `Status: ${st.label[v]}`, leader: `m${v[0]}`, help: `Set the page's status to ${st.label[v]}`, when: () => st.now !== v, run: () => st.set(v) })
     }
   }
   return out

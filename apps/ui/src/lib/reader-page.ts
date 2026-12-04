@@ -362,6 +362,9 @@ function wire(d: Document, w: Window, hooks: PageHooks) {
       const t = e.target as HTMLElement | null
       if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return
       if (busy() || selecting()) return // the page closes its own things first
+      // Esc cancels the page's leader keys, and its repeats until its keyup go nowhere (report.js)
+      if (d.documentElement.hasAttribute('data-bn-lead')) return
+      if (e.repeat && d.documentElement.getAttribute('data-bn-held') === e.code) return
       hooks.esc()
     },
     true,

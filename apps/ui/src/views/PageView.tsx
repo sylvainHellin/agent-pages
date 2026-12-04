@@ -220,6 +220,7 @@ function mountStatus(d: Document, cur: Status, set: (s: Status) => void, details
 interface PageBn {
   addCommand?: (c: ReturnType<typeof barCommands>[number]) => () => void
   palette?: { open: (o?: { onCancel?: () => void }) => boolean }
+  leader?: () => boolean
 }
 const pageBn = (w: Window | null | undefined) => (w as (Window & { bn?: PageBn }) | null | undefined)?.bn
 
@@ -522,6 +523,27 @@ export function PageView({ url, backHash }: { url: string; backHash: string }) {
         }
       }
       pageBn(w)!.palette!.open({ onCancel: back })
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
+  // Space in the app with nothing focused or open (as when a page has just opened): the page's leader keys, which
+  // start only with its Vim keys on; the page takes the focus, so the next keys go to it
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (e.target !== document.body) return
+      if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[data-slot="popover-content"]')) return
+      let w: Window | null | undefined
+      try {
+        w = frameRef.current?.contentWindow
+        if (!pageBn(w)?.leader?.()) return
+      } catch {
+        return /* another origin */
+      }
+      e.preventDefault()
+      w!.focus()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)

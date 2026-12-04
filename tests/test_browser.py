@@ -1287,6 +1287,247 @@ class FigureLightbox(Browser):
         self.assertTrue(self.page.is_visible("#bn-lightbox"), "the click that ends a drag does not close the lightbox")
 
 
+class Leader(Browser):
+    """With Vim keys on, Space outside a text box starts a leader key: a hint lists the next keys of the commands the
+    page offers now (the `leader` field of bn.commands), the key runs its command, Esc or an unbound key cancels."""
+
+    LIVE = "() => { const h = document.querySelector('.bn-lead'); return !!h && h.getClientRects().length > 0; }"
+
+    def page_with(self, doc_id: str, revised: bool = False) -> Path:
+        """Three sections; revised: read once, then two paragraphs changed, so the change view and Mark as read show."""
+        body = "<h2>First</h2><p>Alpha one.</p><h2>Second</h2>" + FILLER + "<h2>Third</h2>" + FILLER
+        p = self.write(body, doc_id)
+        self.open(p)
+        if revised:
+            p.write_text(page_html(body.replace("Alpha one.", "Alpha one changed.") + "<p>Added.</p>", doc_id))
+            self.open(p)
+        self.page.evaluate("bn.review.vim(true)")
+        return p
+
+    def hint(self) -> dict[str, str]:
+        """The hint's items, key to name, once it shows."""
+        self.page.wait_for_function(self.LIVE)
+        return dict(self.page.evaluate("""() => [...document.querySelectorAll('.bn-lead-item')].map(i =>
+          [i.querySelector('kbd').textContent, i.querySelector('.bn-lead-name').textContent.trim()])"""))
+
+    def hint_shown(self) -> bool:
+        self.page.wait_for_timeout(400)
+        return self.page.evaluate(self.LIVE)
+
+    def marks(self) -> int:
+        return self.page.locator("main .bn-chg-mod, main .bn-chg-add").count()
+
+    def test_space_and_a_key_run_the_command_once(self):
+        self.page_with("leader-run", revised=True)
+        kb = self.page.keyboard
+        kb.press(" ")
+        kb.press("c")
+        self.assertTrue(self.page.evaluate("bn.review.isOpen()"), "Space c opens the panel (and only toggles it once)")
+        self.assertEqual(self.page.evaluate("window.scrollY"), 0, "Space does not scroll with Vim keys")
+        kb.press(" ")
+        kb.press("c")
+        self.assertFalse(self.page.evaluate("bn.review.isOpen()"))
+        kb.press(" ")
+        kb.press("d")
+        self.assertFalse(self.page.evaluate("bnChanges.state().on"), "Space d hides the changes")
+        theme = self.page.evaluate("document.documentElement.getAttribute('data-theme')")
+        kb.press(" ")
+        kb.press("t")
+        self.assertNotEqual(self.page.evaluate("document.documentElement.getAttribute('data-theme')"), theme)
+        kb.press(" ")
+        kb.press("n")
+        self.assertTrue(self.page.evaluate("document.activeElement.id === 'bn-notes'"))
+        kb.type("ok")
+        self.assertEqual(self.page.evaluate("bn.review.notes()"), "ok", "Space n leaves the cursor in insert mode")
+        self.page.evaluate("document.activeElement.blur()")
+        kb.press(" ")
+        kb.press("?")
+        self.assertIsNotNone(self.page.evaluate("bn.review.dialog()"), "Space ? opens the shortcuts dialog")
+
+    def test_hint_lists_only_what_the_page_offers(self):
+        self.page_with("leader-hint")
+        self.page.evaluate("""() => bn.addCommand({ id: 'test.q', name: 'Paint it', leader: 'q',
+          when: () => document.body.dataset.ok === '1', run: () => { document.body.dataset.paint = 'yes'; } })""")
+        self.page.keyboard.press(" ")
+        items = self.hint()
+        self.assertEqual(items["c"], "Comments panel")
+        self.assertEqual(items["n"], "General notes")
+        self.assertEqual(items["o"], "Outline")
+        for k in ("r", "d", "f", "u", "m", "q"):
+            self.assertNotIn(k, items, f"Space {k} is not offered on a first read without a search")
+        self.page.keyboard.press("q")
+        self.assertFalse(self.page.evaluate(self.LIVE), "an unavailable key closes the hint")
+        self.assertIsNone(self.page.evaluate("document.body.dataset.paint || null"), "and does not run")
+        self.page.evaluate("document.body.dataset.ok = '1'")
+        self.page.keyboard.press(" ")
+        self.assertEqual(self.hint()["q"], "Paint it")
+        self.page.keyboard.press("q")
+        self.assertEqual(self.page.evaluate("document.body.dataset.paint || null"), "yes")
+        self.assertFalse(self.page.evaluate(self.LIVE))
+
+    def test_revised_page_offers_its_change_keys(self):
+        self.page_with("leader-revised", revised=True)
+        self.page.keyboard.press(" ")
+        items = self.hint()
+        self.assertEqual(items["r"], "Mark as read")
+        self.assertEqual(items["d"], "Show or hide changes")
+        self.assertGreater(self.marks(), 0)
+        self.page.keyboard.press("r")
+        self.assertEqual(self.marks(), 0, "Space r marks the page read")
+
+    def test_a_group_shows_only_when_the_app_commands_are_there(self):
+        self.page_with("leader-group")
+        self.page.keyboard.press(" ")
+        self.assertNotIn("m", self.hint(), "a page outside the app has no status keys")
+        self.page.keyboard.press("Escape")
+        self.page.evaluate("""() => ['open', 'done', 'archived'].forEach(s => bn.addCommand({ id: 'app.status.' + s,
+          name: 'Status: ' + s, leader: 'm' + s[0], when: () => s !== 'open',
+          run: () => { document.body.dataset.status = s; } }))""")
+        self.page.keyboard.press(" ")
+        group = self.hint()["m"]
+        self.assertIn("Status", group)
+        self.assertEqual(self.page.evaluate("""() => [...document.querySelectorAll('.bn-lead-item')]
+          .find(i => i.querySelector('kbd').textContent === 'm').querySelectorAll('.bn-lead-sub kbd').length"""), 2,
+                         "the group shows its two available sub-keys")
+        self.page.keyboard.press("m")
+        self.assertEqual(self.hint(), {"d": "Status: done", "a": "Status: archived"}, "m lists its own keys")
+        self.page.keyboard.press("o")
+        self.assertIsNone(self.page.evaluate("document.body.dataset.status || null"), "Space m o is not offered")
+        self.page.keyboard.press(" ")
+        self.page.keyboard.press("m")
+        self.page.keyboard.press("a")
+        self.assertEqual(self.page.evaluate("document.body.dataset.status || null"), "archived")
+
+    def test_esc_or_an_unbound_key_cancels(self):
+        self.page_with("leader-cancel", revised=True)
+        kb = self.page.keyboard
+        kb.press(" ")
+        self.hint()
+        kb.press("Escape")
+        self.assertFalse(self.page.evaluate(self.LIVE), "Esc closes the hint")
+        kb.press("r")
+        self.assertGreater(self.marks(), 0, "a key after Esc is no leader key")
+        kb.press(" ")
+        kb.press("z")
+        self.assertFalse(self.hint_shown(), "an unbound key closes the hint")
+        kb.press("r")
+        self.assertGreater(self.marks(), 0)
+        kb.press(" ")
+        kb.press("r")
+        self.assertEqual(self.marks(), 0)
+
+    def test_a_held_key_that_cancels_does_not_repeat_into_its_own_command(self):
+        self.page_with("leader-hold", revised=True)
+        kb = self.page.keyboard
+        cur = self.page.evaluate("bnChanges.state().cur")
+        kb.press(" ")
+        kb.down("]")
+        kb.down("]")  # Playwright sends a second down of a held key as an auto-repeat
+        kb.down("]")
+        self.assertEqual(self.page.evaluate("bnChanges.state().cur"), cur, "the repeats of ] are swallowed too")
+        kb.up("]")
+        kb.press("]")
+        self.assertNotEqual(self.page.evaluate("bnChanges.state().cur"), cur, "after its keyup ] is Next change again")
+
+    def test_space_then_ctrl_d_or_f_ends_the_sequence_and_scrolls(self):
+        # report.js stops the keydown on window in the capture phase, so the listener that keeps it for the
+        # defaultPrevented check runs first, before report.js loads
+        self.page.add_init_script("addEventListener('keydown', e => { window.lastKey = e; }, true)")
+        self.page_with("leader-ctrl")
+        kb = self.page.keyboard
+        for key in ("d", "f"):
+            self.page.evaluate("window.scrollTo(0, 0)")
+            kb.press(" ")
+            kb.press("Control+" + key)
+            self.assertFalse(self.hint_shown(), key)
+            self.assertGreater(self.page.evaluate("window.scrollY"), 0, "Ctrl+%s goes on to the Vim scroll" % key)
+            self.assertTrue(self.page.evaluate("lastKey.key === '%s' && lastKey.defaultPrevented" % key),
+                            "and the browser's own Ctrl+%s does not run" % key)
+
+    def test_space_in_a_text_box_or_an_input_method_stays_text(self):
+        self.page_with("leader-text", revised=True)
+        kb = self.page.keyboard
+        kb.press(" ")
+        kb.press("n")
+        kb.type(" r")
+        self.assertEqual(self.page.evaluate("bn.review.notes()"), " r")
+        self.assertGreater(self.marks(), 0)
+        self.page.evaluate("document.activeElement.blur()")
+        self.page.evaluate("""() => [[' ', true], ['r', false]].forEach(([key, isComposing]) => document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key, isComposing, bubbles: true, cancelable: true })))""")
+        self.assertGreater(self.marks(), 0, "a Space an input method composes starts nothing")
+        self.assertFalse(self.hint_shown())
+        kb.press(" ")
+        kb.press("r")
+        self.assertEqual(self.marks(), 0, "the same keys outside the box and the input method run Mark as read")
+
+    def test_vim_keys_off_leave_space_to_the_browser(self):
+        self.page_with("leader-off")
+        kb = self.page.keyboard
+        kb.press("Control+d")
+        half = self.page.evaluate("window.scrollY")
+        self.assertGreater(half, 300, "Ctrl+d scrolls half a page with Vim keys")
+        kb.press("Control+f")
+        self.assertGreater(self.page.evaluate("window.scrollY") - half, 600, "Ctrl+f scrolls a page")
+        self.page.evaluate("window.scrollTo(0, 0); bn.review.vim(false)")
+        kb.press(" ")
+        self.page.wait_for_function("window.scrollY > 0")
+        self.assertFalse(self.hint_shown(), "no hint with Vim keys off")
+        kb.press("c")
+        self.assertTrue(self.page.evaluate("bn.review.isOpen()"), "c alone opens the panel as before")
+        y = self.page.evaluate("window.scrollY")
+        kb.press("Control+d")
+        self.assertEqual(self.page.evaluate("window.scrollY"), y, "Ctrl+d scrolls nothing with Vim keys off")
+
+    def test_space_o_focuses_the_outline_to_jump(self):
+        self.page_with("leader-outline")
+        kb = self.page.keyboard
+        in_toc = "() => !!document.activeElement.closest('#bn-toc')"
+        kb.press(" ")
+        kb.press("o")
+        self.assertEqual(self.page.evaluate("document.activeElement.textContent"), "First")
+        kb.press("j")
+        kb.press("j")
+        kb.press("k")
+        self.assertEqual(self.page.evaluate("document.activeElement.textContent"), "Second")
+        kb.press("Enter")
+        self.page.wait_for_function("() => Math.abs(document.querySelectorAll('main h2')[1].getBoundingClientRect().top"
+                                    " - document.querySelector('.bn-bar').offsetHeight) < 60")
+        self.assertFalse(self.page.evaluate(in_toc), "Enter jumps and leaves the outline")
+        self.page.set_viewport_size({"width": 700, "height": 800})
+        kb.press(" ")
+        kb.press("o")
+        self.assertTrue(self.page.locator("#bn-toc").is_visible(), "a narrow page opens its outline")
+        self.assertTrue(self.page.evaluate(in_toc))
+        kb.press("Escape")
+        self.assertFalse(self.page.evaluate(in_toc), "Esc leaves the outline")
+        self.assertFalse(self.page.locator("#bn-toc").is_visible())
+
+    def test_dialog_and_palette_show_the_leader_keys(self):
+        self.page_with("leader-lists")
+        kb = self.page.keyboard
+        kb.press("?")
+        rows = dict(self.page.evaluate("""() => [...document.querySelectorAll('.bn-keys-lead dt')].map(dt =>
+          [dt.textContent.replace(/\\s+/g, ' ').trim(), dt.nextElementSibling.textContent.trim()])"""))
+        self.assertEqual(rows["Space c"], "Open or close the panel")
+        self.assertEqual(rows["Space ?"], "This list")
+        self.assertIn("Ctrl d", rows)
+        self.assertIn("Ctrl f", rows)
+        kb.press("Escape")
+        pal_keys = """() => { const o = [...document.querySelectorAll('.bn-pal-opt')]
+          .find(o => o.querySelector('.bn-pal-name').textContent === 'Comments panel');
+          return o.querySelector('.bn-pal-keys').textContent.replace(/\\s+/g, ' ').trim(); }"""
+        kb.press("Control+K")
+        self.assertEqual(self.page.evaluate(pal_keys), "c or Space c")
+        kb.press("Escape")
+        self.page.evaluate("bn.review.vim(false)")
+        kb.press("?")
+        self.assertEqual(self.page.locator(".bn-keys-lead").count(), 0, "no leader keys without Vim keys")
+        kb.press("Escape")
+        kb.press("Control+K")
+        self.assertEqual(self.page.evaluate(pal_keys), "c")
+
+
 class InApp(Browser):
     """A page in the built app (apps/ui/dist) served by `tidemark serve` against a temporary roots and lessons
     folder; DOC_ID names the page."""
@@ -2104,6 +2345,92 @@ class PasteImage(Browser):
             self.assertTrue(self.page.is_visible(".bn-toast"), how)
             self.assertEqual(self.page.inner_text(".bn-toast"), "Images paste into the server copy of this page only.")
         self.assertEqual(box.input_value(), "Kept")
+
+
+class AppLeader(InApp):
+    """In the app, the page's leader keys also reach the app's page-bar commands: Space m sets the status."""
+
+    DOC_ID = "app-leader"
+    HIDDEN = "() => document.querySelector('iframe').contentDocument.documentElement.classList.contains('tl-focus')"
+
+    def test_space_m_d_sets_the_status_and_esc_stays_on_the_page(self):
+        self.open_app()
+        inner = self.page.frames[1]
+        inner.evaluate("bn.review.vim(true)")
+        self.frame.locator("main p").click()
+        kb = self.page.keyboard
+        kb.press(" ")
+        inner.wait_for_selector(".bn-lead-item")
+        items = dict(inner.evaluate("""() => [...document.querySelectorAll('.bn-lead-item')].map(i =>
+          [i.querySelector('kbd').textContent, i.querySelector('.bn-lead-name').textContent.trim()])"""))
+        self.assertEqual(items["b"], "Back to the list")
+        self.assertIn("Status", items["m"])
+        self.page.wait_for_timeout(400)  # past the click's tap timer
+        self.assertFalse(self.page.evaluate(self.HIDDEN), "the bar is shown")
+        kb.press("Escape")
+        self.assertFalse(inner.evaluate("() => !!document.querySelector('.bn-lead')"), "Esc closes the hint")
+        self.assertFalse(self.page.evaluate(self.HIDDEN), "and the app's bar stays shown")
+        self.assertIn("#/r/", self.page.url, "Esc closes the hint and leaves the page open")
+        with self.page.expect_request(lambda r: r.method == "PATCH" and "/api/items/" in r.url):
+            kb.press(" ")
+            kb.press("m")
+            kb.press("d")
+        expect(self.status).to_have_attribute("aria-label", "Status: Done")
+
+    def test_space_works_before_the_page_has_the_focus(self):
+        self.open_app()
+        inner = self.page.frames[1]
+        kb = self.page.keyboard
+        theme = "document.documentElement.getAttribute('data-theme')"
+        inner.evaluate("bn.review.vim(false)")
+        self.assertEqual(self.page.evaluate("document.activeElement.tagName"), "BODY", "the app's window has the keys")
+        before = inner.evaluate(theme)
+        kb.press(" ")
+        kb.press("t")  # t alone does nothing, so only a leader sequence switches the theme
+        self.assertEqual(inner.evaluate(theme), before, "without Vim keys Space stays the app's")
+        inner.evaluate("bn.review.vim(true)")
+        kb.press(" ")
+        kb.press("t")
+        self.assertNotEqual(inner.evaluate(theme), before, "with Vim keys Space t reaches the page")
+        self.assertFalse(self.page.evaluate(self.HIDDEN), "the bar stays shown")
+
+    def test_a_held_esc_that_cancels_leaves_the_bar_shown(self):
+        # report.js comes late, so the app's Esc listener (wired as soon as the page's document exists) runs first
+        serve = app.Handler._template
+        late = lambda h, rel: (threading.Event().wait(0.5) if rel == "report.js" else None, serve(h, rel))[1]
+        with mock.patch.object(app.Handler, "_template", late):
+            self.open_app()
+        inner = self.page.frames[1]
+        inner.evaluate("bn.review.vim(true)")
+        self.frame.locator("main p").click()
+        self.page.wait_for_timeout(400)  # past the click's tap timer
+        kb = self.page.keyboard
+        kb.press(" ")
+        kb.down("Escape")
+        self.assertFalse(inner.evaluate("() => !!document.querySelector('.bn-lead')"), "Esc cancels")
+        for _ in range(2):  # auto-repeats; each one checked, since two toggles would show the bar again
+            kb.down("Escape")
+            self.assertFalse(self.page.evaluate(self.HIDDEN), "its repeats leave the bar shown")
+        kb.up("Escape")
+        kb.press("Escape")
+        self.assertTrue(self.page.evaluate(self.HIDDEN), "after its keyup Esc hides the bar again")
+
+    def test_space_outside_the_page_leaves_its_open_menu_alone(self):
+        self.open_app()
+        inner = self.page.frames[1]
+        inner.evaluate("bn.review.vim(true)")
+        self.frame.locator("#bn-more").click()
+        menu = self.frame.locator("#bn-menu")
+        expect(menu).to_be_visible()
+        for _ in range(40):  # Shift+Tab back out of the page, the menu still open
+            if self.page.evaluate("document.activeElement.tagName") == "BODY":
+                break
+            self.page.keyboard.press("Shift+Tab")
+        self.assertEqual(self.page.evaluate("document.activeElement.tagName"), "BODY")
+        expect(menu).to_be_visible()
+        self.page.keyboard.press(" ")
+        self.assertFalse(inner.evaluate("document.documentElement.hasAttribute('data-bn-lead')"), "no leader sequence")
+        self.assertEqual(self.page.evaluate("document.activeElement.tagName"), "BODY", "the page does not take the focus")
 
 
 if __name__ == "__main__":
