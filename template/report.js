@@ -2257,12 +2257,15 @@
 
     /* Pasted images: an image pasted or dropped into a comment box or the general notes goes to the server
        (POST /api/assets), which saves it beside the page as <stem>.assets/<file> and answers its absolute path.
-       The box gets ![image](<path>) at the caret, so the export tells an agent where the file is, and a strip of
-       thumbnails under it. A paste with text stays the browser's; a page opened from disk has no server to keep
-       the image, so it only says so. */
-    var SHOT_RE = /!\[[^\]]*\]\((?:<([^<>]+)>|([^()\s]+))\)/g, SHOT_MAX = 10 * 1024 * 1024;
-    function pasteImages(ta) {
-      var strip = el('div', 'anno-shots'), shown = null;
+       At paste time a placeholder, ![uploading…](#u<n>), takes the caret's place (after the character under the
+       cursor in Vim normal mode, which keeps it); the answer replaces exactly that placeholder with
+       ![image](<path>), so the export tells an agent where the file is, and a strip of thumbnails shows under the
+       box. A failed upload removes its placeholder and says why. Edits go through execCommand where the browser
+       allows, so Ctrl+Z undoes them, and the reader's selection stays where it was. A paste with text stays the
+       browser's; a page opened from disk has no server to keep the image, so it only says so. */
+    var SHOT_RE = /!\[[^\]]*\]\((?:<([^<>]+)>|([^()\s]+))\)/g, SHOT_MAX = 10 * 1024 * 1024, shotSeq = 0;
+    function pasteImages(ta, vimMode) {
+      var strip = el('div', 'anno-shots'), shown = null, pending = 0, waiting = [];
       function show() {
         var paths = [], m;
         SHOT_RE.lastIndex = 0;
@@ -2283,28 +2286,51 @@
         });
         strip.hidden = !paths.length;
       }
-      function insert(path) {
-        var a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
-        var text = (a && !/\s$/.test(v.slice(0, a)) ? '\n' : '') + '![image](' + (/[\s()<>]/.test(path) ? '<' + path + '>' : path) + ')'
-          + (/^\n/.test(v.slice(b)) ? '' : '\n');
-        ta.value = v.slice(0, a) + text + v.slice(b);
-        ta.selectionStart = ta.selectionEnd = a + text.length;
-        ta.dispatchEvent(new Event('input')); // the notes grow on input
+      /* Replaces s..e with text; the selection afterwards is `caret`, else the reader's, moved by the edit. */
+      function edit(s, e, text, caret) {
+        var a = ta.selectionStart, b = ta.selectionEnd, d = text.length - (e - s), done = false;
+        if (document.activeElement === ta) {
+          ta.setSelectionRange(s, e);
+          try { done = document.execCommand(text ? 'insertText' : 'delete', false, text); } catch (x) { done = false; }
+        }
+        if (!done) {
+          ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+          ta.dispatchEvent(new Event('input'));
+        }
+        function moved(p) { return p <= s ? p : p >= e ? p + d : s + text.length; }
+        if (caret != null) ta.setSelectionRange(caret, caret);
+        else ta.setSelectionRange(moved(a), moved(b));
+      }
+      function land(tok, text) {
+        if (!ta.isConnected) return; // the box closed (Cancel): the image is dropped
+        var v = ta.value, i = v.indexOf(tok), e = i + tok.length;
+        if (i < 0) return; // the reader deleted the placeholder
+        if (!text) { if (v.charAt(e) === '\n') e++; else if (i && v.charAt(i - 1) === '\n') i--; }
+        edit(i, e, text);
         if (ta !== notesTa && ta.scrollHeight > ta.clientHeight) { // a comment box grows to show the long path, up to about twelve lines
           ta.style.height = Math.min(ta.scrollHeight + ta.offsetHeight - ta.clientHeight, 240) + 'px';
-          ta.scrollTop = ta.scrollHeight;
         }
       }
       function upload(f) {
         if (f.size > SHOT_MAX) { say('Images up to 10 MB.'); return; }
+        var v = ta.value, normal = vimMode && vimMode() === 'normal';
+        var s = normal ? ta.selectionEnd : ta.selectionStart, e = ta.selectionEnd, tok = '![uploading…](#u' + (++shotSeq) + ')';
+        var text = (s && !/\s$/.test(v.slice(0, s)) ? '\n' : '') + tok + (/^\n/.test(v.slice(e)) ? '' : '\n');
+        edit(s, e, text, s + text.length);
+        pending++;
         fetch('/api/assets?page=' + encodeURIComponent(location.pathname), { method: 'POST', body: f })
           .then(function (r) {
             return r.json().catch(function () { return {}; }).then(function (j) {
               if (!r.ok || !j.path) throw new Error(j.error || 'error ' + r.status);
-              insert(j.path);
+              land(tok, '![image](' + (/[\s()<>]/.test(j.path) ? '<' + j.path + '>' : j.path) + ')');
             });
           })
-          .catch(function (e) { say('The image did not upload: ' + e.message + '.'); });
+          .catch(function (x) { land(tok, ''); say('The image did not upload: ' + x.message + '.'); })
+          .then(function () {
+            if (--pending) return;
+            var w = waiting; waiting = [];
+            w.forEach(function (cb) { cb(); });
+          });
       }
       function take(e, dt) {
         var files = [].filter.call((dt && dt.files) || [], function (f) { return /^image\/(png|jpeg|gif|webp)$/.test(f.type); });
@@ -2318,9 +2344,13 @@
       ta.addEventListener('drop', function (e) { take(e, e.dataTransfer); });
       ta.addEventListener('input', show);
       show();
-      return { strip: strip, show: show };
+      return {
+        strip: strip, show: show,
+        pending: function () { return pending; },
+        whenDone: function (cb) { if (pending) waiting.push(cb); else cb(); }
+      };
     }
-    var notesShots = pasteImages(notesTa);
+    var notesShots = pasteImages(notesTa, notesVim.mode);
     notesWrap.insertBefore(notesShots.strip, notesFoot);
 
     /* Notes grow with their content up to half the window; a height dragged by hand becomes the floor. */
@@ -2824,7 +2854,8 @@
       ta.setAttribute('aria-label', 'Comment');
       ta.placeholder = data.kind === 'el' ? 'Comment on this element' : 'Comment on the selected text';
       pop.appendChild(ta);
-      pop.appendChild(pasteImages(ta).strip);
+      var shots = pasteImages(ta, function () { return popVim ? popVim.mode() : 'off'; });
+      pop.appendChild(shots.strip);
       var row = el('div', 'row');
       var ok = el('button', 'anno-btn primary', 'Save');
       var cancel = el('button', 'anno-btn', 'Cancel');
@@ -2862,6 +2893,14 @@
       ta.focus({ preventScroll: true });
 
       function commit() {
+        /* An image still uploading: Save waits for its path, Cancel stays and drops it. */
+        if (shots.pending()) {
+          if (ok.disabled) return;
+          ok.disabled = true; ok.textContent = 'Uploading…';
+          hintEl.textContent = 'Saves once the image is uploaded'; hintEl.classList.remove('warn');
+          shots.whenDone(function () { if (ta.isConnected) { ok.disabled = false; commit(); } });
+          return;
+        }
         var body = ta.value.trim();
         if (!body) { closePop(); return; }
         if (existing) { existing.body = body; save(); closePop(); refresh(); }

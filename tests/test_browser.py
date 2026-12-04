@@ -1826,6 +1826,25 @@ PASTE = """async ([sel, kind]) => {
   box.dispatchEvent(ev);
   return ev.defaultPrevented;
 }"""
+# A paste or a drop of an image labelled with the given text, so two images differ; answers whether the page took it.
+CLIP = """async ([sel, how, label]) => {
+  const box = document.querySelector(sel), dt = new DataTransfer();
+  const c = document.createElement('canvas'); c.width = 240; c.height = 150;
+  const g = c.getContext('2d'); g.fillStyle = '#2a6f97'; g.fillRect(0, 0, 240, 150);
+  g.fillStyle = '#fff'; g.font = '28px sans-serif'; g.fillText(label, 40, 85);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  dt.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+  const o = { bubbles: true, cancelable: true };
+  const ev = how === 'drop' ? new DragEvent('drop', { dataTransfer: dt, ...o }) : new ClipboardEvent('paste', { clipboardData: dt, ...o });
+  box.dispatchEvent(ev);
+  return ev.defaultPrevented;
+}"""
+# Holds the page's image uploads until release(i) lets the i-th held one (the oldest by default) through.
+HOLD = """() => {
+  const f = window.fetch, held = [];
+  window.fetch = (u, o) => String(u).includes('/api/assets') ? new Promise(r => held.push(() => r(f(u, o)))) : f(u, o);
+  window.release = i => held.splice(i || 0, 1)[0]();
+}"""
 SERVED_HEAD = '<link rel="stylesheet" href="/_template/report.css"><script src="/_template/report.js"></script>'
 PASTE_BODY = "<h2>Budget</h2><p id='p1'>The budget grows by ten percent next year.</p>"
 
@@ -1903,6 +1922,97 @@ class PasteImage(Browser):
         self.assertEqual(self.page.input_value(".anno-pop textarea"), "Kept text")
         self.assertEqual(self.page.query_selector_all(".anno-pop .anno-shots img"), [])
         self.assertEqual(errors, [])
+
+    def shots(self, n: int) -> list:
+        """Waits for n thumbnails in the comment box; the pasted files, oldest name first."""
+        self.page.wait_for_function("n => document.querySelectorAll('.anno-pop .anno-shots img').length === n", arg=n)
+        return sorted((self.docs / "review.assets").iterdir())
+
+    def test_save_waits_for_a_pending_upload(self):
+        """Ctrl+S or Save while an image uploads keeps the box open, says so, and saves once the path is in."""
+        self.page.goto(self.serve())
+        self.page.wait_for_selector(".bn-bar")
+        self.page.evaluate(HOLD)
+        box = self.comment_box()
+        box.type("See:")
+        self.page.evaluate(CLIP, [".anno-pop textarea", "paste", "one"])
+        self.page.keyboard.press("Control+s")
+        self.assertTrue(self.page.is_visible(".anno-pop"), "the box waits for the upload")
+        self.assertIn("Uploading", self.page.inner_text(".anno-pop .anno-btn.primary"))
+        self.page.evaluate("release()")
+        self.page.wait_for_selector(".anno-pop", state="hidden")
+        (one,) = (self.docs / "review.assets").iterdir()
+        self.assertIn(f"![image]({one})", self.page.evaluate("bn.review.markdown()"))
+        # reopened, a second image, the Save button
+        self.page.click("mark.anno")
+        self.page.wait_for_selector(".anno-pop textarea")
+        self.page.evaluate(CLIP, [".anno-pop textarea", "paste", "two"])
+        self.page.click(".anno-pop .anno-btn.primary")
+        self.assertTrue(self.page.is_visible(".anno-pop"), "the box waits for the upload")
+        self.page.evaluate("release()")
+        self.page.wait_for_selector(".anno-pop", state="hidden")
+        md = self.page.evaluate("bn.review.markdown()")
+        for f in (self.docs / "review.assets").iterdir():
+            self.assertIn(f"![image]({f})", md)
+        self.assertNotIn("uploading", md)
+
+    def test_upload_lands_where_it_was_pasted(self):
+        """Each image fills its own place in the text, whatever the reader selects or pastes while it uploads."""
+        self.page.goto(self.serve())
+        self.page.wait_for_selector(".bn-bar")
+        self.page.evaluate(HOLD)
+        box = self.comment_box()
+        box.fill("alpha beta gamma")
+        select = "([a, b]) => document.querySelector('.anno-pop textarea').setSelectionRange(a, b)"
+        self.page.evaluate(select, [0, 0])
+        self.page.evaluate(CLIP, [".anno-pop textarea", "paste", "one"])
+        end = len(box.input_value())
+        self.page.evaluate(select, [end, end])
+        self.page.evaluate(CLIP, [".anno-pop textarea", "paste", "two"])
+        i = box.input_value().index("beta")
+        self.page.evaluate(select, [i, i + 4])
+        self.page.evaluate("release(1)")  # the second paste answers first
+        (two,) = self.shots(1)
+        self.page.evaluate("release()")
+        (one,) = [f for f in self.shots(2) if f != two]
+        v = box.input_value()
+        self.assertIn("alpha beta gamma", v)
+        self.assertLess(v.index(f"![image]({one})"), v.index("alpha"))
+        self.assertLess(v.index("gamma"), v.index(f"![image]({two})"))
+        self.assertNotIn("uploading", v)
+        s, e = self.page.evaluate("() => { const t = document.querySelector('.anno-pop textarea'); return [t.selectionStart, t.selectionEnd]; }")
+        self.assertEqual(v[s:e], "beta", "the reader's selection stays")
+
+    def test_vim_normal_mode_keeps_the_character_under_the_cursor(self):
+        self.page.goto(self.serve())
+        self.page.wait_for_selector(".bn-bar")
+        box = self.comment_box()
+        box.type("alpha")
+        self.page.keyboard.press("Escape")
+        self.assertEqual(self.page.inner_text(".anno-pop .vim-mode"), "NORMAL")
+        self.page.evaluate(CLIP, [".anno-pop textarea", "paste", "one"])
+        (one,) = self.shots(1)
+        self.assertEqual(box.input_value(), f"alpha\n![image]({one})\n")
+
+    def test_dropped_image_uploads_like_a_paste(self):
+        self.page.goto(self.serve())
+        self.page.wait_for_selector(".bn-bar")
+        box = self.comment_box()
+        box.fill("Dropped:")
+        self.assertTrue(self.page.evaluate(CLIP, [".anno-pop textarea", "drop", "one"]))
+        (one,) = self.shots(1)
+        self.assertIn(f"![image]({one})", box.input_value())
+
+    def test_standalone_page_says_images_need_the_server(self):
+        self.open(self.write(PASTE_BODY, "paste-notice"))
+        box = self.comment_box()
+        box.fill("Kept")
+        for how in ("paste", "drop"):
+            self.page.evaluate("() => { const t = document.querySelector('.bn-toast'); t.hidden = true; t.textContent = ''; }")
+            self.page.evaluate(CLIP, [".anno-pop textarea", how, "one"])
+            self.assertTrue(self.page.is_visible(".bn-toast"), how)
+            self.assertEqual(self.page.inner_text(".bn-toast"), "Images paste into the server copy of this page only.")
+        self.assertEqual(box.input_value(), "Kept")
 
 
 if __name__ == "__main__":
