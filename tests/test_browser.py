@@ -1381,6 +1381,46 @@ class AppStatusMenu(Browser):
         expect(self.status).to_have_attribute("aria-label", "Status: Done")
         self.assertEqual(self.page.evaluate(focused), "Done", "the focus stays on the status button")
 
+    def test_status_menu_closes_when_the_focus_leaves_it(self):
+        self.open_app()
+        self.status.focus()
+        self.page.keyboard.press("Enter")
+        expect(self.frame.get_by_role("menu", name="Status")).to_be_visible()
+        self.page.keyboard.press("Shift+Tab")
+        expect(self.frame.get_by_role("menu", name="Status")).to_be_hidden()
+        self.assertEqual(self.status.get_attribute("aria-expanded"), "false")
+
+    def test_one_menu_open_at_a_time(self):
+        self.open_app()
+        more, more_menu, status_menu = self.frame.locator("#bn-more"), self.frame.locator("#bn-menu"), self.frame.get_by_role("menu", name="Status")
+        more.focus()
+        self.page.keyboard.press("Enter")
+        expect(more_menu).to_be_visible()
+        self.page.keyboard.press("Shift+Tab")
+        self.assertEqual(self.page.evaluate("() => document.querySelector('iframe').contentDocument.activeElement"
+                                            "?.classList.contains('bn-app-status')"), True)
+        self.page.keyboard.press("ArrowDown")
+        expect(status_menu).to_be_visible()
+        expect(more_menu).to_be_hidden()
+        self.assertEqual(more.get_attribute("aria-expanded"), "false")
+        self.page.keyboard.press("Escape")
+        more.focus()
+        self.status.dispatch_event("click")  # a click that leaves the focus where it was, as on a Mac
+        expect(status_menu).to_be_visible()
+        self.page.keyboard.press("ArrowDown")
+        expect(more_menu).to_be_visible()
+        expect(status_menu).to_be_hidden()
+
+    def test_esc_closes_the_status_menu_whatever_has_the_focus(self):
+        self.open_app()
+        self.status.click()
+        self.page.evaluate("() => document.querySelector('iframe').contentDocument.activeElement?.blur()")
+        expect(self.frame.get_by_role("menu", name="Status")).to_be_visible()
+        self.page.keyboard.press("Escape")
+        expect(self.frame.get_by_role("menu", name="Status")).to_be_hidden()
+        self.assertFalse(self.page.evaluate("document.querySelector('iframe').contentDocument.documentElement"
+                                            ".classList.contains('tl-focus')"), "Esc that closes the menu leaves the bar shown")
+
 
 if __name__ == "__main__":
     unittest.main()

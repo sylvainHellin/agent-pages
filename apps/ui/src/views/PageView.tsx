@@ -109,7 +109,9 @@ function showScale(d: Document, s: number) {
 /** The status button and its menu, drawn as the page's More menu (.bn-menu, .bn-mi): the settable statuses other than
     the current one, each with its dot, then Tags and projects…, which opens the details dialog. Arrows, Home and End
     move, Esc gives the focus back to the button, Tab and a click outside close; choosing closes the menu first and
-    leaves the focus on the button, which the bar mounted for the new status takes over. */
+    leaves the focus on the button, which the bar mounted for the new status takes over. Esc closes it wherever the
+    focus is (a clicked button keeps none on a Mac or iPad), as does the focus moving out; it and the More menu close
+    each other, so one is open at a time. */
 function mountStatus(d: Document, cur: Status, set: (s: Status) => void, details: () => void, put: (n: Element) => void, focused: boolean) {
   const wrap = d.createElement('span')
   wrap.className = 'bn-app-st-wrap'
@@ -146,9 +148,14 @@ function mountStatus(d: Document, cur: Status, set: (s: Status) => void, details
   menu.insertAdjacentHTML('beforeend', '<div class="bn-menu-sep" role="separator"></div>')
   mi(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON.tag}</svg><span class="t">Tags and projects…</span>`, details)
   const items = () => [...menu.querySelectorAll<HTMLElement>('.bn-mi')]
+  const moreMenu = d.getElementById('bn-menu')
   function open(on: boolean, focusAt?: number) {
     menu.hidden = !on
     st.setAttribute('aria-expanded', String(on))
+    if (on && moreMenu && !moreMenu.hidden) {
+      moreMenu.hidden = true
+      d.getElementById('bn-more')?.setAttribute('aria-expanded', 'false')
+    }
     const its = items()
     if (on && focusAt != null) its[focusAt < 0 ? its.length - 1 : 0].focus({ preventScroll: true })
   }
@@ -185,6 +192,23 @@ function mountStatus(d: Document, cur: Status, set: (s: Status) => void, details
     if (!menu.hidden && !wrap.contains(e.target as Node)) open(false)
   }
   d.addEventListener('click', outside)
+  const esc = (e: KeyboardEvent) => {
+    if (!wrap.isConnected) return d.removeEventListener('keydown', esc)
+    if (e.key === 'Escape' && !menu.hidden) {
+      e.preventDefault()
+      open(false)
+    }
+  }
+  d.addEventListener('keydown', esc)
+  wrap.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget as Node | null
+    if (to && !wrap.contains(to)) open(false)
+  })
+  if (moreMenu)
+    new MutationObserver((_, ob) => {
+      if (!wrap.isConnected) return ob.disconnect()
+      if (!moreMenu.hidden && !menu.hidden) open(false)
+    }).observe(moreMenu, { attributes: true, attributeFilter: ['hidden'] })
   wrap.append(st, menu)
   put(wrap)
   if (focused) st.focus({ preventScroll: true })
