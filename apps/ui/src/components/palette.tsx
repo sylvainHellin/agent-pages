@@ -1,7 +1,8 @@
 /* The app's command palette: Cmd+K (Ctrl+K off the Mac) while no page is open; a page's own palette takes Cmd+K in the
    reader (views/PageView.tsx). It lists the commands the mounted views offer as it opens (lib/commands.ts), recent ones
    first (localStorage tl-palette-recent; pages are not remembered), and once something is typed the library's pages by title, topic, area and
-   path. Enter runs the command, which closes the palette and gives the focus back first; Esc only closes it. The look
+   path. Enter closes the palette, gives the focus back and runs the command as the views offer it now, so one their
+   buttons no longer offer (the view changed or the button is off) runs nothing; Esc only closes it. The look
    is the page palette's (template/report.css .bn-pal). */
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -63,7 +64,7 @@ export function AppPalette({ off }: { off: boolean }) {
         setOpen(false)
         return
       }
-      if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[data-slot="popover-content"]')) return
+      if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-slot="popover-content"],[data-slot="select-content"]')) return
       e.preventDefault()
       prev.current = document.activeElement as HTMLElement | null
       ran.current = false
@@ -76,11 +77,12 @@ export function AppPalette({ off }: { off: boolean }) {
   }, [off])
 
   // close at once (no exit animation, so Cmd+K right after finds no dialog), hand the focus back, then run
-  const run = (go: () => void, id?: string) => {
+  const run = (go: (() => void) | undefined, id?: string) => {
     ran.current = true
-    if (id) noteRecent(id)
     flushSync(() => setOpen(false))
     if (prev.current?.isConnected) prev.current.focus()
+    if (!go) return
+    if (id) noteRecent(id)
     go()
   }
 
@@ -107,7 +109,7 @@ export function AppPalette({ off }: { off: boolean }) {
           <Command.List aria-label="Commands" className="min-h-0 flex-1 overflow-y-auto p-[0.35rem]">
             <Command.Empty className="px-[0.75rem] py-[0.55rem] text-[0.9rem] text-muted-foreground">No command matches</Command.Empty>
             {cmds.map((c) => (
-              <Command.Item key={c.id} value={c.id} keywords={[c.name]} onSelect={() => run(c.run, c.id)} className={row}>
+              <Command.Item key={c.id} value={c.id} keywords={[c.name]} onSelect={() => run(viewCommands().find((x) => x.id === c.id)?.run, c.id)} className={row}>
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
                 {c.keys ? (
                   <span aria-hidden className="flex-none">

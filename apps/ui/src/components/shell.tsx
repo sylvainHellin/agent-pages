@@ -36,6 +36,7 @@ export function LogoMark({ className }: { className?: string }) {
   )
 }
 
+/** Refresh, one for the frame: the sidebar, the phone header and the palette run it and show it busy together. */
 function useRefresh() {
   const refreshAll = useStore((s) => s.refreshAll)
   const [busy, setBusy] = useState(false)
@@ -120,9 +121,10 @@ function NavItem({ href, icon, label, active, badge, count }: { href: string; ic
   )
 }
 
-function Sidebar({ route }: { route: Route }) {
+type Refresh = ReturnType<typeof useRefresh>
+
+function Sidebar({ route, refresh }: { route: Route; refresh: Refresh }) {
   const jobs = useStore((s) => s.jobs)
-  const refresh = useRefresh()
   const { total, per, ids, unlinked } = useProjectCounts()
   const sec = section(route)
   const areas = useAreas(route)
@@ -244,8 +246,7 @@ function FilterMenu({ route }: { route: Route }) {
   )
 }
 
-function MobileHeader({ route }: { route: Route }) {
-  const refresh = useRefresh()
+function MobileHeader({ route, refresh }: { route: Route; refresh: Refresh }) {
   const list = route.name === 'home' || route.name === 'project' || route.name === 'unlinked' || route.name === 'area'
   const title = route.name === 'new' || route.name === 'add' ? 'New lesson' : route.name === 'jobs' ? 'Jobs' : 'Pages'
   return (
@@ -296,11 +297,12 @@ function TabBar({ route }: { route: Route }) {
 }
 
 export function AppShell({ route, children }: { route: Route; children: ReactNode }) {
+  const refresh = useRefresh()
   if (route.name === 'lesson' || route.name === 'page') return <>{children}</>
   return (
     <div className="min-h-dvh">
-      <Sidebar route={route} />
-      <MobileHeader route={route} />
+      <Sidebar route={route} refresh={refresh} />
+      <MobileHeader route={route} refresh={refresh} />
       <main className="pb-[calc(var(--tabbar-h)+var(--safe-bottom))] desk:pb-0 desk:pl-[220px]">{children}</main>
       <TabBar route={route} />
     </div>

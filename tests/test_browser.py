@@ -1757,6 +1757,60 @@ class AppViewPalette(InApp):
         expect(self.palette()).to_have_count(0)
         expect(search).to_be_focused()
 
+    def test_a_command_the_view_no_longer_offers_does_not_run(self):
+        self.page.goto(self.base + "/#/jobs")
+        self.page.evaluate("() => { location.hash = '#/' }")
+        self.page.get_by_role("link", name="Tide tables").first.wait_for()
+        self.page.keyboard.press("Control+K")
+        self.option("Select pages").click()
+        self.page.get_by_label("Select Tide tables").check()
+        self.page.keyboard.press("Control+K")
+        expect(self.option("Mark selected Archived")).to_have_count(1)
+        self.page.go_back()
+        self.page.wait_for_url("**/#/jobs")
+        patches = []
+        self.page.on("request", lambda r: patches.append(r.url) if r.method == "PATCH" else None)
+        self.option("Mark selected Archived").click()
+        expect(self.palette()).to_have_count(0)
+        self.page.wait_for_timeout(300)
+        self.assertEqual(patches, [], "the Jobs view has no selection to archive")
+        with urllib.request.urlopen(self.base + "/api/items") as r:
+            tides = next(i for i in json.loads(r.read())["items"] if i["url"] == "/documents/tides.html")
+        self.assertEqual(tides["status"], "open")
+
+    def test_mod_k_leaves_an_open_select_alone(self):
+        self.page.goto(self.base + "/#/new")
+        self.page.get_by_role("button", name="Make a lesson").wait_for()
+        self.page.get_by_role("combobox", name="Project").click()
+        listbox = self.page.get_by_role("listbox")
+        expect(listbox).to_be_visible()
+        self.page.keyboard.press("Control+K")
+        self.page.wait_for_timeout(150)
+        expect(self.palette()).to_have_count(0)
+        expect(listbox).to_be_visible()
+
+    def test_refresh_runs_once_at_a_time_on_a_phone(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.open_list()
+        held = []
+        self.ctx.route(lambda url: url.split("?")[0].endswith("/api/items"), lambda route: held.append(route))  # the context also sees the service worker's requests
+        button = self.page.locator("header").get_by_role("button", name="Refresh")
+        button.click()
+        expect(button).to_be_disabled()
+        self.page.keyboard.press("Control+K")
+        expect(self.palette()).to_be_visible()
+        expect(self.option("Refresh")).to_have_count(0)
+        self.page.keyboard.press("Escape")
+        self.assertEqual(len(held), 1)
+        held.pop().continue_()
+        expect(button).to_be_enabled()
+        self.page.keyboard.press("Control+K")
+        self.option("Refresh").click()
+        expect(button).to_be_disabled()
+        self.assertEqual(len(held), 1)
+        held.pop().continue_()
+        expect(button).to_be_enabled()
+
 
 if __name__ == "__main__":
     unittest.main()
