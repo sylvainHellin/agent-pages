@@ -1648,5 +1648,115 @@ class AppPalette(InApp):
         self.assertFalse(inner.evaluate("document.hasFocus()"))
 
 
+class AppViewPalette(InApp):
+    """Cmd+K (Ctrl+K) outside a page opens the app's palette: the commands the view offers now, and the library's pages."""
+
+    DOC_ID = "app-view-palette"
+
+    def setUp(self):
+        build = app.build
+
+        def with_tides(cfg, *a):  # a second page, in place before the server scans its roots
+            (cfg.roots["documents"] / "tides.html").write_text(
+                '<!DOCTYPE html><html lang="en" data-doc-id="tides"><head><meta charset="utf-8"><title>Tide tables</title>'
+                '<link rel="stylesheet" href="/_template/report.css"><script src="/_template/report.js"></script>'
+                '</head><body><main><h1>Tide tables</h1></main></body></html>')
+            return build(cfg, *a)
+
+        with mock.patch.object(app, "build", with_tides):
+            super().setUp()
+
+    def open_list(self, hash="#/"):
+        self.page.goto(self.base + "/" + hash)
+        self.page.get_by_role("link", name="Tide tables").first.wait_for()
+
+    def palette(self):
+        return self.page.get_by_role("dialog", name="Commands")
+
+    def option(self, name):
+        return self.palette().get_by_role("option", name=name, exact=True)
+
+    def test_mod_k_opens_the_palette_in_the_library(self):
+        self.open_list()
+        self.page.evaluate("""() => window.dispatchEvent(new KeyboardEvent('keydown',
+          { key: 'k', code: 'KeyK', ctrlKey: true, isComposing: true, bubbles: true, cancelable: true }))""")
+        self.page.wait_for_timeout(150)
+        self.assertEqual(self.page.get_by_role("dialog").count(), 0, "Cmd+K while an input method composes opens nothing")
+        self.page.evaluate("() => { const d = document.createElement('div'); d.id = 'other'; d.setAttribute('role', 'dialog'); document.body.append(d) }")
+        self.page.keyboard.press("Control+K")
+        self.page.wait_for_timeout(150)
+        self.assertEqual(self.palette().count(), 0, "Cmd+K over another dialog opens nothing")
+        self.page.evaluate("() => document.getElementById('other').remove()")
+        self.page.keyboard.press("Control+K")
+        expect(self.palette()).to_be_visible()
+        expect(self.palette().get_by_role("combobox")).to_be_focused()
+
+    def test_lists_only_the_actions_the_view_offers(self):
+        self.open_list()
+        self.page.keyboard.press("Control+K")
+        for name in ("Show Done", "Show All", "Month view", "Search", "New lesson", "Jobs", "Dark mode"):
+            expect(self.option(name)).to_have_count(1)
+        for name in ("Show Open", "List view", "All pages", "Previous month", "Make a lesson", "Light mode"):
+            expect(self.option(name)).to_have_count(0)
+        self.page.keyboard.press("Escape")
+        self.page.get_by_role("radio", name="Month").click()
+        self.page.keyboard.press("Control+K")
+        for name in ("List view", "Previous month", "Next month"):
+            expect(self.option(name)).to_have_count(1)
+        expect(self.option("Month view")).to_have_count(0)
+        self.page.keyboard.press("Escape")
+        self.page.goto(self.base + "/#/new")
+        self.page.get_by_role("button", name="Make a lesson").wait_for()
+        self.page.keyboard.press("Control+K")
+        expect(self.option("Make a lesson")).to_have_count(1)
+        for name in ("Month view", "Show Done", "Search", "New lesson"):
+            expect(self.option(name)).to_have_count(0)
+
+    def test_a_command_does_what_its_button_does(self):
+        self.open_list()
+        done = self.page.get_by_role("radiogroup", name="Status").get_by_role("radio", name="Done")
+        self.page.keyboard.press("Control+K")
+        self.page.keyboard.type("show done")
+        self.page.keyboard.press("Enter")
+        expect(self.palette()).to_have_count(0)
+        expect(done).to_have_attribute("aria-checked", "true")
+        self.page.keyboard.press("Control+K")
+        self.option("Month view").click()
+        expect(self.page.get_by_role("radio", name="Month")).to_have_attribute("aria-checked", "true")
+        self.page.keyboard.press("Control+K")
+        self.page.keyboard.type("search")
+        self.page.keyboard.press("Enter")
+        expect(self.page.locator('input[data-slot="search"]')).to_be_focused()
+
+    def test_recent_commands_come_first(self):
+        self.open_list()
+        self.page.keyboard.press("Control+K")
+        self.option("Show Archived").click()
+        self.page.keyboard.press("Control+K")
+        self.option("Show Open").click()
+        self.page.keyboard.press("Control+K")
+        expect(self.palette().get_by_role("option").first).to_have_text("Show Archived")
+        self.page.keyboard.press("Enter")
+        expect(self.page.get_by_role("radio", name="Archived")).to_have_attribute("aria-checked", "true")
+
+    def test_opens_a_page_by_name(self):
+        self.open_list()
+        self.page.keyboard.press("Control+K")
+        expect(self.option("Tide tables")).to_have_count(0)
+        self.page.keyboard.type("tide tab")
+        self.page.keyboard.press("Enter")
+        self.page.wait_for_url("**/#/r/documents%2Ftides.html")
+
+    def test_esc_closes_it_and_gives_the_focus_back(self):
+        self.open_list()
+        search = self.page.locator('input[data-slot="search"]')
+        search.focus()
+        self.page.keyboard.press("Control+K")
+        expect(self.palette()).to_be_visible()
+        self.page.keyboard.press("Escape")
+        expect(self.palette()).to_have_count(0)
+        expect(search).to_be_focused()
+
+
 if __name__ == "__main__":
     unittest.main()

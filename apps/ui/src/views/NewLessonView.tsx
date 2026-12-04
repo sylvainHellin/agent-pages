@@ -5,6 +5,7 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowRightIcon, ChevronDownIcon, ClipboardPasteIcon, ExternalLinkIcon, PlusIcon, SmartphoneIcon, SparklesIcon, Trash2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 import { findLinks, type InboxItem } from '@/lib/api'
+import { useCommands } from '@/lib/commands'
 import { useDraft } from '@/lib/draft'
 import { useIsDesktop } from '@/lib/hooks'
 import { ago, host, plural } from '@/lib/format'
@@ -148,6 +149,7 @@ function SourcesSection() {
   const clearSel = useDraft((s) => s.clearSel)
   const items = useStore((s) => s.items)
   const loaded = useStore((s) => s.inboxLoaded)
+  useCommands(() => (nSel ? [{ id: 'new.clear', name: 'Clear selection', run: clearSel }] : []))
   const addLinks = useStore((s) => s.addLinks)
   const removeLink = useStore((s) => s.removeLink)
   const [busy, setBusy] = useState(false)
@@ -363,6 +365,7 @@ export function NewLessonView() {
     }
     setSending(false)
   }
+  useCommands(() => (sending ? [] : [{ id: 'new.make', name: 'Make a lesson', run: make }]), 0)
 
   const summary = nSel ? `${plural(nSel, 'link')} selected${hasTopic ? ' + your topic' : ''}` : hasTopic ? 'Topic only, no links' : 'Write a topic or pick links'
 

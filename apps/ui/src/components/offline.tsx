@@ -3,6 +3,7 @@
    (src/lib/offline.ts). */
 import { CloudCheckIcon, CloudDownloadIcon, WifiOffIcon } from 'lucide-react'
 import { rootUrl } from '@/lib/api'
+import { useCommands } from '@/lib/commands'
 import { setAutoSave, useAutoSave, useOffline, useSavedPages, useSaving } from '@/lib/offline'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -46,6 +47,7 @@ function toggleAuto(on: boolean) {
 /** Desktop sidebar: the switch as a row. */
 export function AutoSaveRow({ className }: { className?: string }) {
   const on = useAutoSave()
+  useCommands(() => [{ id: 'app.autosave', name: on ? 'Stop saving Open pages offline' : AUTO_LABEL, run: () => toggleAuto(!on) }], 2)
   return (
     <label title={AUTO_HINT} className={cn('flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-[12.5px] text-muted-foreground hover:text-foreground', className)}>
       <span className="flex-1">{AUTO_LABEL}</span>

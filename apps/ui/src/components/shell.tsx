@@ -7,9 +7,11 @@ import { ArrowUpRightIcon, BookOpenIcon, CheckIcon, ChevronDownIcon, ListChecksI
 import { toast } from 'sonner'
 import { VAULT } from '@/lib/api'
 import { areaGroups, groupOf } from '@/lib/areas'
+import { useCommands, type Cmd } from '@/lib/commands'
 import type { Route } from '@/lib/router'
 import { areaHash, navigate, projectHash } from '@/lib/router'
 import { activeJobCount, filterItems, useStore } from '@/lib/store'
+import { toggleMode, useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -123,6 +125,29 @@ function Sidebar({ route }: { route: Route }) {
   const refresh = useRefresh()
   const { total, per, ids, unlinked } = useProjectCounts()
   const sec = section(route)
+  const areas = useAreas(route)
+  const dark = useTheme((s) => s.mode) === 'dark'
+  // the sidebar's links and buttons (mounted on a phone too, where the header and tab bar offer the same)
+  useCommands(() => {
+    const go = (id: string, name: string, hash: string, here: boolean): Cmd[] => (here ? [] : [{ id, name, run: () => navigate(hash) }])
+    const open = groupOf(areas.area)
+    return [
+      ...go('app.all', 'All pages', '#/', route.name === 'home'),
+      ...go('app.new', 'New lesson', '#/new', sec === 'new'),
+      ...go('app.jobs', 'Jobs', '#/jobs', sec === 'jobs'),
+      ...ids.flatMap((id) => go(`app.project.${id}`, `Project: ${id}`, projectHash(id), route.name === 'project' && route.id === id)),
+      ...(unlinked ? go('app.unlinked', 'Not linked yet', '#/unlinked', route.name === 'unlinked') : []),
+      ...(areas.total
+        ? areas.groups.flatMap((g) => [
+            ...go(`app.area.${g.id}`, `Area: ${g.id}`, areaHash(g.id), areas.area === g.id),
+            ...(open === g.id ? g.subs.flatMap(([a]) => go(`app.area.${a}`, `Area: ${a}`, areaHash(a), areas.area === a)) : []),
+          ])
+        : []),
+      { id: 'app.theme', name: dark ? 'Light mode' : 'Dark mode', run: toggleMode },
+      ...(refresh.busy ? [] : [{ id: 'app.refresh', name: 'Refresh', run: refresh.run }]),
+      { id: 'app.vault', name: 'Open the vault', run: () => window.open(VAULT, '_blank', 'noopener') },
+    ]
+  }, 2)
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[220px] flex-col border-r bg-sidebar desk:flex">
       <div className="flex h-12 shrink-0 items-center gap-2 pr-2 pl-4">

@@ -14,7 +14,8 @@ import { ArchiveIcon, ArchiveRestoreIcon, ArrowUpRightIcon, CalendarDaysIcon, Ch
 import { toast } from 'sonner'
 import { SETTABLE, STATUSES, registryUrl, type Item, type Status } from '@/lib/api'
 import { areaBelow, inArea } from '@/lib/areas'
-import { addMonths, MONTHS, plural, WDAYS } from '@/lib/format'
+import { useCommands } from '@/lib/commands'
+import { addMonths, MONTHS, plural, WDAYS, ymKey } from '@/lib/format'
 import { copyText, useIsDesktop } from '@/lib/hooks'
 import { hereUrl, itemHash, projectHash } from '@/lib/router'
 import { filterItems, matchesSearch, useStore, type StatusFilter } from '@/lib/store'
@@ -64,6 +65,11 @@ function ProjectHeader({ id, count }: { id: string; count: number }) {
   const pr = projects.find((p) => p.id === id)
   const topics = [...new Set(pages.filter((l) => l.projects.includes(id)).map((l) => l.topic).filter(Boolean))]
   const facts = pr ? [pr.status, pr.type, pr.path].filter(Boolean).join(' · ') : ''
+  const copyLink = async () => ((await copyText(hereUrl(projectHash(id)))) ? toast.success('Link copied') : toast.error('Could not copy'))
+  useCommands(() => [
+    ...(pr ? [{ id: 'project.obsidian', name: 'Open in Obsidian', run: () => void window.open(registryUrl(id), '_blank', 'noopener') }] : []),
+    { id: 'project.link', name: 'Copy link to this page', run: copyLink },
+  ])
   return (
     <section className="flex flex-col gap-1.5 border-b pb-3 desk:mb-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -88,7 +94,7 @@ function ProjectHeader({ id, count }: { id: string; count: number }) {
             variant="ghost"
             size="sm"
             title="For the project README"
-            onClick={async () => ((await copyText(hereUrl(projectHash(id)))) ? toast.success('Link copied') : toast.error('Could not copy'))}
+            onClick={copyLink}
           >
             <CopyIcon /> Copy link to this page
           </Button>
@@ -473,6 +479,11 @@ function MonthBoard({ items, boardKey, prefer, withProjects }: { items: Item[]; 
   const ym = board?.key === boardKey ? board.ym : defaultMonth(items)
   const setYm = (m: string) => setBoard(boardKey, m)
   const inMonth = items.filter((l) => (l.created || '').startsWith(ym))
+  useCommands(() => [
+    { id: 'month.prev', name: 'Previous month', keys: '←', run: () => setYm(addMonths(ym, -1)) },
+    { id: 'month.next', name: 'Next month', keys: '→', run: () => setYm(addMonths(ym, 1)) },
+    ...(ym === ymKey(new Date()) ? [] : [{ id: 'month.today', name: 'This month', run: () => setYm(ymKey(new Date())) }]),
+  ])
 
   // ← → change the month (not while typing or with a menu / dialog open)
   useEffect(() => {
@@ -531,6 +542,10 @@ function SelectBar({ items, sel, setSel, onClose }: { items: Item[]; sel: string
     }
     setBusy(false)
   }
+  useCommands(() => [
+    ...(can.length ? [{ id: 'select.all', name: all ? 'Select none' : `Select all shown (${can.length})`, run: () => setSel(all ? [] : can.map((i) => i.id)) }] : []),
+    ...(picked.length && !busy ? SETTABLE.map((s) => ({ id: `select.${s}`, name: `Mark selected ${STATUS_LABEL[s]}`, run: () => apply(s) })) : []),
+  ])
   return (
     <div className="fixed inset-x-0 bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] z-20 px-3 pb-2 desk:bottom-0 desk:left-[220px] desk:px-6 desk:pb-4">
       <div role="toolbar" aria-label="Selection" className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card/95 px-3 py-2 shadow-lg backdrop-blur">
@@ -597,6 +612,21 @@ export function ListView({ scope }: { scope: ListScope }) {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [picking])
+
+  // the palette's commands for the tabs, the view switch, the search box, the Tags menu and Select
+  useCommands(() => {
+    const s = useStore.getState()
+    return [
+      ...([...STATUSES, 'all'] as StatusFilter[])
+        .filter((x) => x !== status)
+        .map((x) => ({ id: `status.${x}`, name: `Show ${x === 'all' ? 'All' : STATUS_LABEL[x]}`, run: () => s.setStatus(x) })),
+      month ? { id: 'view.list', name: 'List view', run: () => s.setMode('list') } : { id: 'view.month', name: 'Month view', run: () => s.setMode('month') },
+      { id: 'search', name: 'Search', keys: '/', run: () => document.querySelector<HTMLInputElement>('input[data-slot="search"]')?.focus() },
+      ...rankTags(filterItems(searched, status, []), tags).map(({ tag }) => ({ id: `tag.${tag}`, name: tags.includes(tag) ? `Remove tag #${tag}` : `Filter by #${tag}`, run: () => s.toggleTag(tag) })),
+      ...(tags.length ? [{ id: 'tags.clear', name: 'Clear tags', run: s.clearTags }] : []),
+      ...(month ? [] : [picking ? { id: 'select.leave', name: 'Leave select mode', run: stopPicking } : { id: 'select', name: 'Select pages', run: () => setSelecting(true) }]),
+    ]
+  }, 0)
 
   const body = !loaded ? (
     <div className="mt-4 flex flex-col gap-2">

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRightIcon, SquareIcon, TerminalIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, isActive, type Job } from '@/lib/api'
+import { useCommands, type Cmd } from '@/lib/commands'
 import { ago, host } from '@/lib/format'
 import { lessonHash } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -134,6 +135,14 @@ export function JobRow({ job: j }: { job: Job }) {
     setBusy(false)
   }
   const canLog = j.status === 'running' || j.status === 'attention' || j.status === 'failed'
+  useCommands(() => {
+    const t = jobTitle(j)
+    const out: Cmd[] = []
+    if (canLog) out.push({ id: `job.log.${j.id}`, name: `${log ? 'Hide' : 'Show'} log: ${t}`, run: () => setLog(!log) })
+    if (isActive(j) && !busy) out.push({ id: `job.stop.${j.id}`, name: `${j.status === 'queued' ? 'Cancel' : 'Stop'}: ${t}`, run: stop })
+    if (j.status === 'done' && j.slug) out.push({ id: `job.read.${j.id}`, name: `Read: ${t}`, run: () => (location.hash = lessonHash(j.slug!)) })
+    return out
+  })
   const tone = j.status === 'attention' ? 'text-attention' : j.status === 'failed' ? 'text-destructive' : j.status === 'running' ? 'text-primary' : 'text-foreground/75'
   return (
     <div className="px-4 py-3 desk:py-2.5">
