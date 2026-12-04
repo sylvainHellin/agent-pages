@@ -266,6 +266,17 @@ The keys above run through that list and the `?` dialog is built from it in the 
 `when()` is true exactly when the page offers the action, its button shown, enabled and not behind a dialog or the figure viewer, and `run()` does what that button or key does, nothing while `when()` is false; Close and Save send Esc and Cmd+Enter to the focused element, so they take the same path as the keys.
 Commands without a key: `toc` (contents), `top`, `search.next`, `search.prev`, `search.filter`, `theme`, `changes.read`, `send`, `send.again` (start a new agent), `download`, `clear`, `restore` (the cleared round) and `vim`.
 
+Cmd+K (Ctrl+K outside macOS) opens the command palette on every page, also from a text box; with Vim keys on, `:` opens it too while no text box has focus.
+It lists the commands whose `when()` is true, each with its name and keys, the ones run last first (localStorage `bn-palette-recent`).
+Typing filters them: letters in order in the name or the id, or the typed text in the help.
+Up and Down or Ctrl+N and Ctrl+P move (with Vim keys also Ctrl+J and Ctrl+K), Enter runs the command, Esc or Cmd+K closes the palette and puts focus back where it was.
+`bn.palette.open()`, `bn.palette.close()` and `bn.palette.isOpen()` drive it from a script.
+
+`bn.addCommand({ id, name, run, when, help, keys, order })` adds a command from outside the page to the same list, so the palette and `bn.commands` show it like the page's own; only `id`, `name` and `run` are required.
+The same id replaces an entry, and the returned function removes it.
+The app adds its page-bar actions this way: Back to the list, Copy link, Larger and Smaller text, Earlier and Later lesson, Download for offline, Open the page alone, and Status: Open, Done or Archived, which sets the status through the app's own API (`apps/ui/src/lib/page-commands.ts`).
+Cmd+K while focus is in the app, outside the page, opens the page's palette as well.
+
 ### Vim keys
 
 A small Vim mode works in the comment box, the general notes and the answer boxes of question cards (free text, Other and the comments on options).

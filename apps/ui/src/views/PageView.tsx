@@ -4,6 +4,8 @@
    Open the page alone), so one bar carries the title; a page without that bar (no report.js) gets the app's bar.
    The status button opens a menu of the other statuses (PATCH api/items/<id>) and Tags and projects…, which opens
    the details dialog (status, tags, projects), as does the same item in the More menu.
+   The same actions, and one per status to set, join the page's command list (bn.addCommand in report.js), so the
+   page's palette offers them; Cmd+K (Ctrl+K) while focus is in the app opens that palette too.
    The page syncs its own comments between devices (review-sync.js, which the server puts into its head).
    What the app adds inside the page (reader.css, text size, pinch, tap to hide the bar) is src/lib/reader-page.ts.
    Hide the bar (the menu item, Esc, a tap on the text with a touch screen) slides the page's bar away.
@@ -15,6 +17,7 @@ import { toast } from 'sonner'
 import { rootUrl, SETTABLE, STATUSES, type Item, type Status } from '@/lib/api'
 import { copyText, useIsDesktop } from '@/lib/hooks'
 import { prefetchPages } from '@/lib/offline'
+import { barCommands } from '@/lib/page-commands'
 import { applyScale, dressPage, SCALE_MAX, SCALE_MIN, SCALE_STEP, setPageFocus, topAnchor, useTextScale, type PageHooks } from '@/lib/reader-page'
 import { bindPageTheme, borrowPageTokens } from '@/lib/theme'
 import { hereUrl, navigate, pageHash } from '@/lib/router'
@@ -214,6 +217,36 @@ function mountStatus(d: Document, cur: Status, set: (s: Status) => void, details
   if (focused) st.focus({ preventScroll: true })
 }
 
+interface PageBn {
+  addCommand?: (c: ReturnType<typeof barCommands>[number]) => () => void
+  palette?: { open: (o?: { onCancel?: () => void }) => boolean }
+}
+const pageBn = (w: Window | null | undefined) => (w as (Window & { bn?: PageBn }) | null | undefined)?.bn
+
+/* the commands each page document got from the app, removed before mountBar adds them again */
+const added = new WeakMap<Document, (() => void)[]>()
+
+/** The bar's actions in the page's command list, for its palette (a page whose report.js has no bn.addCommand gets none). */
+function addCommands(d: Document, a: BarActions) {
+  added.get(d)?.forEach((remove) => remove())
+  const bn = pageBn(d.defaultView)
+  if (!bn?.addCommand) return
+  const go = (hash: string) => () => navigate(hash)
+  const step = (x?: Item) => (x ? { title: x.title, go: go(pageHash(x.url)) } : undefined)
+  const status = a.status
+  const list = barCommands({
+    back: go(a.back),
+    copy: a.copy,
+    scale: a.scale && { now: () => useTextScale.getState().scale, step: SCALE_STEP, min: SCALE_MIN, max: SCALE_MAX, set: a.scale },
+    earlier: step(a.earlier),
+    later: step(a.later),
+    download: a.download,
+    alone: () => window.open(a.alone, '_blank', 'noopener'),
+    status: status && a.setStatus ? { now: status, settable: SETTABLE, label: STATUS_LABEL, set: a.setStatus as (s: string) => void } : undefined,
+  })
+  added.set(d, list.map((c) => bn.addCommand!(c)))
+}
+
 /** Back and the status button in the page's own top bar, the app's items in its More menu (Download for offline and
     Open alone in the bar on a page whose report.js has no menu); false when the page has no such bar. */
 function mountBar(d: Document, a: BarActions): boolean {
@@ -329,6 +362,7 @@ function mountBar(d: Document, a: BarActions): boolean {
   alone.target = '_blank'
   alone.rel = 'noopener'
   add(alone)
+  addCommands(d, a)
   return true
 }
 
@@ -460,6 +494,27 @@ export function PageView({ url, backHash }: { url: string; backHash: string }) {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [setFocus])
+
+  // Cmd+K (Ctrl+K) in the app, outside the page: the page's command palette, which gives focus back on Esc
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key.toLowerCase() !== 'k' && e.code !== 'KeyK')) return
+      if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[data-slot="popover-content"]')) return
+      let w: Window | null | undefined
+      try {
+        w = frameRef.current?.contentWindow
+        if (!pageBn(w)?.palette) return
+      } catch {
+        return /* another origin */
+      }
+      e.preventDefault()
+      const prev = document.activeElement as HTMLElement | null
+      w!.focus()
+      pageBn(w)!.palette!.open({ onCancel: () => prev?.focus() })
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
 
   const onScale = useCallback(
     (f: number) => {

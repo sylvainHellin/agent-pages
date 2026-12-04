@@ -1,0 +1,44 @@
+/* The app's page-bar actions as commands of the page's own list (report.js, bn.addCommand), so the page's command
+   palette (Cmd+K) offers them too. Pure, so tests/page-commands.test.mjs runs it under node. */
+
+export interface PageCommand {
+  id: string
+  name: string
+  help?: string
+  when?: () => boolean
+  run: () => void
+}
+
+export interface BarCommandActions {
+  back: () => void
+  copy?: () => void
+  /** the text size now, the step, the bounds and how to set it */
+  scale?: { now: () => number; step: number; min: number; max: number; set: (f: number) => void }
+  earlier?: { title: string; go: () => void }
+  later?: { title: string; go: () => void }
+  download?: () => void
+  alone: () => void
+  /** the page's status now, the statuses a person sets (with their labels) and how to set one */
+  status?: { now: string; settable: readonly string[]; label: Record<string, string>; set: (s: string) => void }
+}
+
+export function barCommands(a: BarCommandActions): PageCommand[] {
+  const out: PageCommand[] = [{ id: 'app.back', name: 'Back to the list', run: a.back }]
+  if (a.copy) out.push({ id: 'app.copy', name: 'Copy link', help: 'Copy the link to this page in the app', run: a.copy })
+  const s = a.scale
+  if (s) {
+    out.push({ id: 'app.text.larger', name: 'Larger text', when: () => s.now() < s.max - 0.001, run: () => s.set(s.now() + s.step) })
+    out.push({ id: 'app.text.smaller', name: 'Smaller text', when: () => s.now() > s.min + 0.001, run: () => s.set(s.now() - s.step) })
+  }
+  if (a.earlier) out.push({ id: 'app.earlier', name: 'Earlier lesson', help: a.earlier.title, run: a.earlier.go })
+  if (a.later) out.push({ id: 'app.later', name: 'Later lesson', help: a.later.title, run: a.later.go })
+  if (a.download) out.push({ id: 'app.download', name: 'Download for offline', run: a.download })
+  out.push({ id: 'app.alone', name: 'Open the page alone', help: 'Open the page alone in a new tab', run: a.alone })
+  const st = a.status
+  if (st) {
+    for (const v of st.settable) {
+      out.push({ id: `app.status.${v}`, name: `Status: ${st.label[v]}`, help: `Set the page's status to ${st.label[v]}`, when: () => st.now !== v, run: () => st.set(v) })
+    }
+  }
+  return out
+}

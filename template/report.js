@@ -181,6 +181,177 @@
       return k.split('+').map(function (p) { return '<kbd>' + (p === 'Mod' ? 'Cmd' : p) + '</kbd>'; }).join(' ');
     }).join(' or ');
   }
+  /* window.bn.commands: a frozen copy of the list, made again whenever the list changes. */
+  function publish() {
+    if (!window.bn) return;
+    window.bn.commands = Object.freeze(commands.map(function (c) {
+      return Object.freeze({ id: c.id, name: c.name, keys: Object.freeze(c.keys.slice()), help: c.help || c.name,
+                             row: c.row || null, keyHelp: Object.freeze(Object.assign({}, c.keyHelp)),
+                             local: !!c.local, when: c.when, run: c.run });
+    }));
+  }
+  /* bn.addCommand({ id, name, run, when?, help?, keys?, order? }): a command from outside the page (the app adds its
+     page-bar actions), listed in the palette and bn.commands like the page's own. The same id replaces the entry;
+     the returned function removes it. */
+  function addCommand(o) {
+    if (!o || !o.id || !o.name || typeof o.run !== 'function') throw new Error('bn.addCommand needs id, name and run');
+    removeCommand(o.id);
+    var c = { id: o.id, name: o.name, help: o.help, keys: (o.keys || []).slice(), when: o.when, run: o.run, order: o.order };
+    command(c);
+    publish();
+    return function () { if (commands.indexOf(c) !== -1) { removeCommand(c.id); publish(); } };
+  }
+  function removeCommand(id) {
+    commands = commands.filter(function (c) { return c.id !== id; });
+  }
+
+  /* ---------- Command palette: Cmd+K (Ctrl+K), or : with Vim keys while no text box has focus ----------
+     It lists the commands whose when() is true as it opens, recent ones first (localStorage bn-palette-recent),
+     filtered by a fuzzy match on the name, the id and the help. Up and Down, Ctrl+N and Ctrl+P (and Ctrl+J and Ctrl+K
+     with Vim keys) move; Enter closes it, returns focus where it was and runs the command; Esc only closes it. */
+  var PAL_RECENT = 'bn-palette-recent', palVim = function () { return false; }, pal = null, palSeq = 0;
+  function recentIds() {
+    try { var a = JSON.parse(localStorage.getItem(PAL_RECENT) || '[]'); return Array.isArray(a) ? a : []; }
+    catch (e) { return []; }
+  }
+  function noteRecent(id) {
+    var a = recentIds().filter(function (x) { return x !== id; });
+    a.unshift(id);
+    try { localStorage.setItem(PAL_RECENT, JSON.stringify(a.slice(0, 12))); } catch (e) {}
+  }
+  /* Letters of q in order in s: higher for letters at a word start and in runs, -1 when q does not fit. */
+  function fuzzy(q, s) {
+    s = s.toLowerCase();
+    var score = 0, j = 0, run = 0;
+    for (var i = 0; i < s.length && j < q.length; i++) {
+      if (s[i] !== q[j]) { run = 0; continue; }
+      score += 1 + (i === 0 || /[^a-z0-9]/.test(s[i - 1]) ? 3 : 0) + 2 * run;
+      run++; j++;
+    }
+    return j === q.length ? score - s.length / 100 : -1;
+  }
+  /* The name and the id match fuzzily; the help, a sentence, only when it holds the letters as typed (spaces aside). */
+  function palScore(q, c) {
+    var help = (c.help || '').replace(/<[^>]*>/g, '').toLowerCase().replace(/\s+/g, '');
+    return Math.max(2 * fuzzy(q, c.name), 1.5 * fuzzy(q, c.id), help.indexOf(q) !== -1 ? q.length : -1);
+  }
+  function openPalette(o) {
+    o = o || {};
+    if (pal) return pal;
+    if (modal) return null;
+    var prev = document.activeElement, rank = {};
+    recentIds().forEach(function (id, i) { rank[id] = i; });
+    var avail = commands.filter(function (c) { return c.when(); });
+    function byRecent(a, b) {
+      var ra = a.id in rank ? rank[a.id] : 1e9, rb = b.id in rank ? rank[b.id] : 1e9;
+      return ra - rb || avail.indexOf(a) - avail.indexOf(b);
+    }
+    var id = 'bn-pal-' + (++palSeq), shownCmds = [], sel = 0;
+    var wrap = ui(el('div', 'bn-modal bn-pal-modal'));
+    var box = el('div', 'bn-dialog bn-pal');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', 'Commands');
+    var q = el('input', 'bn-pal-q');
+    q.type = 'text';
+    q.placeholder = 'Type a command';
+    q.autocomplete = 'off';
+    q.spellcheck = false;
+    q.setAttribute('role', 'combobox');
+    q.setAttribute('aria-expanded', 'true');
+    q.setAttribute('aria-controls', id + '-l');
+    q.setAttribute('aria-autocomplete', 'list');
+    var list = el('div', 'bn-pal-list');
+    list.id = id + '-l';
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', 'Commands');
+    var empty = el('p', 'bn-pal-empty', 'No command matches');
+    var foot = el('p', 'bn-pal-foot');
+    foot.innerHTML = '<kbd>\u2191</kbd> <kbd>\u2193</kbd> move <kbd>Enter</kbd> runs <kbd>Esc</kbd> closes';
+    box.appendChild(q); box.appendChild(list); box.appendChild(empty); box.appendChild(foot);
+    wrap.appendChild(box);
+    function render() {
+      var s = q.value.toLowerCase().replace(/\s+/g, '');
+      if (!s) shownCmds = avail.slice().sort(byRecent);
+      else {
+        var scored = avail.map(function (c) { return { c: c, s: palScore(s, c) }; })
+          .filter(function (x) { return x.s >= 0; });
+        scored.sort(function (a, b) { return b.s - a.s || byRecent(a.c, b.c); });
+        shownCmds = scored.map(function (x) { return x.c; });
+      }
+      sel = 0;
+      list.textContent = '';
+      shownCmds.forEach(function (c, i) {
+        var opt = el('div', 'bn-pal-opt');
+        opt.id = id + '-' + i;
+        opt.setAttribute('role', 'option');
+        opt.appendChild(el('span', 'bn-pal-name', c.name));
+        if (c.keys.length) { var k = el('span', 'bn-pal-keys'); k.innerHTML = keysHtml(c.keys); opt.appendChild(k); }
+        opt.addEventListener('mousemove', function () { if (sel !== i) select(i); });
+        opt.addEventListener('click', function () { select(i); runSel(); });
+        list.appendChild(opt);
+      });
+      empty.hidden = shownCmds.length > 0;
+      select(0);
+    }
+    function select(i) {
+      var opts = list.children;
+      if (!opts.length) { q.removeAttribute('aria-activedescendant'); return; }
+      sel = (i + opts.length) % opts.length;
+      for (var j = 0; j < opts.length; j++) opts[j].setAttribute('aria-selected', j === sel ? 'true' : 'false');
+      q.setAttribute('aria-activedescendant', opts[sel].id);
+      opts[sel].scrollIntoView({ block: 'nearest' });
+    }
+    function runSel() {
+      var c = shownCmds[sel];
+      if (!c) return;
+      close(true);
+      noteRecent(c.id);
+      c.run();
+    }
+    function onKey(e) {
+      /* Capture phase on document, as in the dialog: no page shortcut or Vim key runs while the palette is open. */
+      e.stopPropagation();
+      var k = e.key, ctrl = e.ctrlKey && !e.metaKey && !e.altKey, vimNow = palVim();
+      var lower = k.length === 1 ? k.toLowerCase() : k;
+      if (k === 'Escape') { e.preventDefault(); close(false); }
+      else if (k === 'Enter' && !e.isComposing) { e.preventDefault(); runSel(); }
+      else if (k === 'ArrowDown' || (ctrl && (lower === 'n' || (vimNow && lower === 'j')))) { e.preventDefault(); select(sel + 1); }
+      else if (k === 'ArrowUp' || (ctrl && (lower === 'p' || (vimNow && lower === 'k')))) { e.preventDefault(); select(sel - 1); }
+      else if ((e.metaKey || e.ctrlKey) && !e.altKey && (lower === 'k' || e.code === 'KeyK')) { e.preventDefault(); close(false); }
+      else if (k === 'Tab') e.preventDefault();
+    }
+    function onFocus(e) { if (!box.contains(e.target)) q.focus({ preventScroll: true }); }
+    wrap.addEventListener('mousedown', function (e) { if (e.target === wrap) e.preventDefault(); });
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) close(false); });
+    q.addEventListener('input', render);
+    var done = false;
+    function close(ran) {
+      if (done) return;
+      done = true;
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('focusin', onFocus, true);
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      modal = null; pal = null;
+      if (prev && prev !== document.body && prev.focus && document.contains(prev)) prev.focus({ preventScroll: true });
+      if (!ran && o.onCancel) o.onCancel();
+    }
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('focusin', onFocus, true);
+    document.body.appendChild(wrap);
+    render();
+    q.focus({ preventScroll: true });
+    pal = modal = { close: close, box: box, wrap: wrap, buttons: [] };
+    return pal;
+  }
+  document.addEventListener('keydown', function (e) {
+    if (pal || modal || e.isComposing) return;
+    var modK = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'k' || e.code === 'KeyK');
+    var colon = e.key === ':' && !e.metaKey && !e.ctrlKey && !e.altKey && palVim() && !editable(e.target);
+    if (!modK && !colon) return;
+    e.preventDefault();
+    if (!e.repeat) openPalette();
+  });
 
   var ICON = {
     toc: '<svg class="i" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>',
@@ -2277,6 +2448,7 @@
     command({ id: 'clear', name: 'Clear all', help: 'Delete all comments, answers and notes on this page', run: askClear });
     command({ id: 'restore', name: 'Restore cleared round', when: function () { return !!prevArchive(); }, run: restorePrev });
     command({ id: 'vim', name: 'Vim keys', help: 'Turn Vim keys in the text boxes on or off', run: function () { setVim(!vimOn); } });
+    palVim = function () { return vimOn; };
     function showKeys() {
       if (modal) return null;
       var dl = el('dl', 'bn-keys');
@@ -2302,7 +2474,8 @@
       });
       return dialog({
         title: 'Keyboard shortcuts', cls: 'bn-dialog-keys', toggleKey: '?',
-        body: [dl, 'The single keys work while no text box has focus; Ctrl stands in for Cmd outside macOS.'],
+        body: [dl, 'The single keys work while no text box has focus; Ctrl stands in for Cmd outside macOS. ' +
+                   'Cmd K (or : with Vim keys) opens the command palette.'],
         buttons: [{ label: 'Close', cls: 'primary' }]
       });
     }
@@ -3406,12 +3579,14 @@
     window.bn = window.bn || {};
     window.bn.search = page.search;
     window.bn.outline = page.outline;
-    /* Every page command, read-only: run() and when() work, the list and its entries do not change. */
-    window.bn.commands = Object.freeze(commands.map(function (c) {
-      return Object.freeze({ id: c.id, name: c.name, keys: Object.freeze(c.keys.slice()), help: c.help || c.name,
-                             row: c.row || null, keyHelp: Object.freeze(Object.assign({}, c.keyHelp)),
-                             local: !!c.local, when: c.when, run: c.run });
-    }));
+    /* Every page command, read-only: run() and when() work; bn.addCommand adds one and makes the list again. */
+    publish();
+    window.bn.addCommand = addCommand;
+    window.bn.palette = {
+      open: function (o) { return !!openPalette(o); },
+      close: function () { if (pal) pal.close(false); },
+      isOpen: function () { return !!pal; }
+    };
     window.bn.items = {
       state: function () { var o = {}; Object.keys(itemState).forEach(function (k) { o[k] = itemState[k].s; }); return o; }
     };

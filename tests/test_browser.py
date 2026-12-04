@@ -1422,5 +1422,162 @@ class AppStatusMenu(Browser):
                                             ".classList.contains('tl-focus')"), "Esc that closes the menu leaves the bar shown")
 
 
+class Palette(Browser):
+    """Cmd+K (Ctrl+K) or, with Vim keys, `:` opens a palette of the commands the page offers now; bn.addCommand adds
+    commands to the same list (the app adds its page-bar actions this way)."""
+
+    PAINT = """() => {
+      bn.addCommand({ id: 'test.red', name: 'Paint red', run: () => { document.body.dataset.paint = 'red'; } });
+      bn.addCommand({ id: 'test.blue', name: 'Paint blue', run: () => { document.body.dataset.paint = 'blue'; } });
+    }"""
+
+    def setUp(self):
+        super().setUp()
+        self.open(self.write(sections("<p>Alpha one.</p>"), "palette"))
+        self.page.evaluate(self.PAINT)
+
+    def is_open(self) -> bool:
+        return self.page.evaluate("bn.palette.isOpen()")
+
+    def names(self) -> list[str]:
+        return self.page.evaluate("[...document.querySelectorAll('.bn-pal-opt .bn-pal-name')].map(n => n.textContent)")
+
+    def paint(self) -> str | None:
+        return self.page.evaluate("document.body.dataset.paint || null")
+
+    def test_mod_k_opens_and_closes_it_also_from_a_text_box(self):
+        kb = self.page.keyboard
+        kb.press("Control+K")
+        self.assertTrue(self.is_open())
+        self.assertTrue(self.page.evaluate("document.activeElement.classList.contains('bn-pal-q')"))
+        self.assertIn("Comments panel", self.names())
+        kb.press("Meta+K")
+        self.assertFalse(self.is_open(), "Cmd+K again closes it")
+        kb.press("n")
+        kb.press("Meta+K")
+        self.assertTrue(self.is_open(), "Cmd+K works while a text box has focus")
+        self.assertEqual(self.page.evaluate("bn.review.notes()"), "")
+
+    def test_colon_opens_it_with_vim_keys_outside_a_text_box(self):
+        kb = self.page.keyboard
+        self.page.evaluate("bn.review.vim(true)")
+        kb.press(":")
+        self.assertTrue(self.is_open())
+        kb.press("Escape")
+        kb.press("n")
+        kb.type("a:b")
+        self.assertFalse(self.is_open(), "`:` typed in a box stays text")
+        self.assertEqual(self.page.evaluate("bn.review.notes()"), "a:b")
+        self.page.evaluate("document.activeElement.blur(); bn.review.vim(false)")
+        kb.press(":")
+        self.assertFalse(self.is_open(), "without Vim keys `:` opens nothing")
+
+    def test_typing_filters_fuzzily_on_name_id_and_help(self):
+        kb = self.page.keyboard
+        kb.press("Control+K")
+        kb.type("ldm")
+        self.assertEqual(self.names()[0], "Light or dark mode", "letters in order, not a substring")
+        self.assertNotIn("Comments panel", self.names())
+        self.page.fill(".bn-pal-q", "clipboard")
+        self.assertEqual(self.names()[0], "Export Markdown", "the help text matches too")
+        self.page.fill(".bn-pal-q", "test.blue")
+        self.assertEqual(self.names()[0], "Paint blue", "the id matches too")
+        self.page.fill(".bn-pal-q", "zzqx")
+        self.assertEqual(self.names(), [])
+
+    def run_after(self, moves: list[str]) -> tuple[list[str], str | None]:
+        """Open the palette on the two Paint commands, press the moves and Enter: the names listed, the colour painted."""
+        kb = self.page.keyboard
+        kb.press("Meta+K")
+        kb.type("paint")
+        names = self.names()
+        for m in moves:
+            kb.press(m)
+        kb.press("Enter")
+        return names, self.paint()
+
+    def test_enter_runs_the_selected_command_after_moving(self):
+        kb = self.page.keyboard
+        kb.press("Control+K")
+        kb.type("comments panel")
+        kb.press("Enter")
+        self.assertFalse(self.is_open())
+        self.assertTrue(self.page.evaluate("bn.review.isOpen()"), "Enter ran Comments panel")
+        for moves, i in [([], 0), (["ArrowDown"], 1), (["ArrowDown", "ArrowUp"], 0), (["ArrowUp"], 1),
+                         (["Control+n"], 1), (["Control+n", "Control+p"], 0)]:
+            names, painted = self.run_after(moves)
+            self.assertEqual(sorted(names), ["Paint blue", "Paint red"])
+            self.assertEqual(painted, names[i].split()[1], f"{moves} runs {names[i]}")
+
+    def test_vim_moves_with_ctrl_j_and_ctrl_k_only_when_on(self):
+        self.page.evaluate("bn.review.vim(false)")
+        names, painted = self.run_after(["Control+j"])
+        self.assertEqual(painted, names[0].split()[1], "Ctrl+j does not move without Vim keys")
+        self.page.evaluate("bn.review.vim(true)")
+        names, painted = self.run_after(["Control+j"])
+        self.assertEqual(painted, names[1].split()[1])
+        names, painted = self.run_after(["Control+j", "Control+k"])
+        self.assertEqual(painted, names[0].split()[1], "with Vim keys Ctrl+K moves up, it does not close")
+
+    def test_a_command_the_page_does_not_offer_is_not_listed(self):
+        self.page.evaluate("""() => { window.ready = false;
+          bn.addCommand({ id: 'test.later', name: 'Only when ready', when: () => window.ready,
+                          run: () => { document.body.dataset.paint = 'ran'; } }); }""")
+        kb = self.page.keyboard
+        kb.press("Control+K")
+        names = self.names()
+        self.assertNotIn("Only when ready", names)
+        self.assertNotIn("Mark as read", names, "no change marks on a first read")
+        self.assertNotIn("Next match", names, "no search yet")
+        self.assertIn("Paint red", names)
+        kb.press("Escape")
+        self.page.evaluate("window.ready = true")
+        kb.press("Control+K")
+        self.assertIn("Only when ready", self.names())
+
+    def test_recent_commands_come_first_also_after_a_reload(self):
+        kb = self.page.keyboard
+        for name in ["Paint blue", "Paint red"]:
+            kb.press("Control+K")
+            kb.type(name)
+            kb.press("Enter")
+        kb.press("Control+K")
+        self.assertEqual(self.names()[:2], ["Paint red", "Paint blue"], "the last run first")
+        kb.press("Escape")
+        self.page.reload()
+        self.page.wait_for_selector(".bn-bar")
+        self.page.evaluate(self.PAINT)
+        kb.press("Control+K")
+        self.assertEqual(self.names()[:2], ["Paint red", "Paint blue"])
+
+    def test_esc_closes_it_and_returns_focus_where_it_was(self):
+        kb = self.page.keyboard
+        kb.press("n")
+        kb.type("draft")
+        kb.press("Meta+K")
+        self.assertTrue(self.is_open())
+        kb.press("Escape")
+        self.assertFalse(self.is_open())
+        self.assertEqual(self.page.evaluate("document.activeElement.id"), "bn-notes")
+        self.assertTrue(self.page.evaluate("bn.review.isOpen()"), "Esc closed only the palette")
+        kb.type(" more")
+        self.assertEqual(self.page.evaluate("bn.review.notes()"), "draft more")
+
+    def test_add_command_replaces_by_id_and_returns_a_remover(self):
+        ids = lambda: self.page.evaluate("bn.commands.map(c => c.id)")  # noqa: E731
+        self.assertEqual(ids().count("test.red"), 1)
+        self.page.evaluate("""() => { window.undo = bn.addCommand({ id: 'test.red', name: 'Paint crimson',
+          help: 'Paint the page crimson', run: () => { document.body.dataset.paint = 'crimson'; } }); }""")
+        self.assertEqual(ids().count("test.red"), 1, "the same id replaces the entry")
+        self.assertEqual(self.page.evaluate("bn.commands.find(c => c.id === 'test.red').name"), "Paint crimson")
+        self.assertTrue(self.page.evaluate("Object.isFrozen(bn.commands)"))
+        self.page.evaluate("bn.commands.find(c => c.id === 'test.red').run()")
+        self.assertEqual(self.paint(), "crimson")
+        self.page.evaluate("undo()")
+        self.assertNotIn("test.red", ids())
+        self.page.keyboard.press("Control+K")
+        self.assertNotIn("Paint crimson", self.names())
+
+
 if __name__ == "__main__":
     unittest.main()
