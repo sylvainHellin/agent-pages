@@ -299,6 +299,15 @@ Cmd+Enter works in either mode: it saves a comment (as does Ctrl+S), and in the 
 In an answer box the mode tag shows only while the box has focus, and Esc in normal mode (or any Esc with Vim keys off) leaves the box, so the single keys work again.
 Esc in normal mode closes the comment box only when its text is unchanged; otherwise the hint asks for Cmd+Enter, Ctrl+S or Cancel.
 
+With Vim keys on, the reading text in `main` also has a cursor: a quiet accent block on one character, drawn without a blink.
+It starts on the first line below the bar, and a click in the text puts it there.
+`h l` move it by a character, `j k` by a visual line, `w b e` by a word, `0 ^ $` to the line's edges, `{ }` to the previous or next block (paragraph, list item, heading, table row, code block) and `gg G` to the top and bottom; a count such as `3j` repeats a motion.
+Ctrl+D and Ctrl+U scroll half a page and Ctrl+F nearly a whole page, and the cursor moves along so it keeps its place on the screen.
+`/` focuses the search, Enter puts the cursor on the first match from it (Shift+Enter the last one before it) and gives the page back, and `n N` go to the next and previous match from the cursor, wrapping around.
+The view scrolls to keep the cursor in sight, the cursor follows its character through a resize, and it skips folded sections, closed details and hidden text.
+The cursor never enters the bar, the outline, the panel or a text box, and Esc out of a box leaves it where it was.
+Because `d`, `n` and `?` are Vim keys there, Space followed by `c`, `d`, `n` or `?` opens the panel, the change marks, the general notes or the shortcuts, and the bare keys do nothing; with Vim keys off the bare keys work as listed under Shortcuts.
+
 ## Reading it
 
 - The page follows the system light or dark setting; Dark mode or Light mode in the More menu switches it and remembers the choice.

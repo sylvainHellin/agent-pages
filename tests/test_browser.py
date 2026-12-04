@@ -149,6 +149,7 @@ class StickyTableHeader(Browser):
                     with self.subTest(wide=wide, theme=theme, changes_shown=shown):
                         self.open(p, f"?theme={theme}")
                         if not shown:
+                            self.page.keyboard.press(" ")  # Space d: d alone is a Vim key (Vim keys are on here)
                             self.page.keyboard.press("d")
                             self.assertTrue(self.page.evaluate("document.body.classList.contains('bn-diff-off')"))
                         self.check(self.header_state(), wide=wide, new=True)
@@ -1040,6 +1041,7 @@ class Commands(Browser):
 
     def test_shortcut_dialog_lists_each_command_with_its_keys(self):
         self.revised("commands-dialog")
+        self.page.evaluate("bn.review.vim(false)")  # with Vim keys n, c, ? and d are Vim's; Space and the key run these
         self.page.keyboard.press("?")
         rows = self.page.evaluate("""() => [...document.querySelectorAll('.bn-keys dt')].map(dt =>
           [dt.textContent.replace(/\\s+/g, ' ').trim(), dt.nextElementSibling.textContent.trim()])""")
@@ -1079,6 +1081,7 @@ class Commands(Browser):
 
     def test_keys_run_their_commands_but_not_while_typing(self):
         self.revised("commands-keys")
+        self.page.evaluate("bn.review.vim(false)")
         kb = self.page.keyboard
         kb.press("]")
         self.assertEqual(self.page.evaluate("bnChanges.state().cur"), 0)
@@ -1142,6 +1145,7 @@ class Commands(Browser):
         self.cmd("close")
         self.assertEqual(self.page.input_value("#bn-q"), "", "close clears the search")
         self.assertNotEqual(self.page.evaluate("document.activeElement.id"), "bn-q", "close leaves the search")
+        kb.press(" ")
         kb.press("c")
         kb.press("Control+Shift+E")
         self.cmd("close")
@@ -1161,6 +1165,7 @@ class Commands(Browser):
         self.assertEqual(self.page.locator(".anno-pop").count(), 0)
         self.assertEqual(self.page.evaluate("bn.review.counts().comments"), 1)
         self.assertFalse(self.cmd("comment.save", "when"), "nothing to save outside a box")
+        kb.press(" ")
         kb.press("n")
         self.assertTrue(self.cmd("comment.save", "when"), "Cmd+Enter leaves the general notes")
         self.cmd("comment.save")
@@ -1209,6 +1214,7 @@ class Commands(Browser):
         self.cmd("send.again")
         self.page.wait_for_timeout(200)
         self.assertEqual(len(posts), 1, "a hidden Start a new agent posts nothing")
+        self.page.keyboard.press(" ")
         self.page.keyboard.press("c")
         self.assertTrue(self.cmd("send.again", "when"), "the panel shows its Start a new agent")
 
@@ -1237,8 +1243,10 @@ class Commands(Browser):
         self.assertTrue(self.cmd("close", "when"), "a focused search")
         kb.press("Escape")
         self.assertFalse(self.cmd("close", "when"))
+        kb.press(" ")
         kb.press("c")
         self.assertTrue(self.cmd("close", "when"), "the panel")
+        kb.press(" ")
         kb.press("c")
         kb.press("Control+Shift+E")
         self.assertTrue(self.cmd("close", "when"), "pick mode")
@@ -1506,6 +1514,7 @@ class Leader(Browser):
     def test_dialog_and_palette_show_the_leader_keys(self):
         self.page_with("leader-lists")
         kb = self.page.keyboard
+        kb.press(" ")
         kb.press("?")
         rows = dict(self.page.evaluate("""() => [...document.querySelectorAll('.bn-keys-lead dt')].map(dt =>
           [dt.textContent.replace(/\\s+/g, ' ').trim(), dt.nextElementSibling.textContent.trim()])"""))
@@ -1518,7 +1527,7 @@ class Leader(Browser):
           .find(o => o.querySelector('.bn-pal-name').textContent === 'Comments panel');
           return o.querySelector('.bn-pal-keys').textContent.replace(/\\s+/g, ' ').trim(); }"""
         kb.press("Control+K")
-        self.assertEqual(self.page.evaluate(pal_keys), "c or Space c")
+        self.assertEqual(self.page.evaluate(pal_keys), "Space c", "c alone is a Vim key with Vim keys")
         kb.press("Escape")
         self.page.evaluate("bn.review.vim(false)")
         kb.press("?")
@@ -1526,6 +1535,315 @@ class Leader(Browser):
         kb.press("Escape")
         kb.press("Control+K")
         self.assertEqual(self.page.evaluate(pal_keys), "c")
+
+
+CURSOR_BODY = ("<h2>First</h2><p>Alpha one, two-three four.</p><p>Beta <b>bold</b>word end.</p>"
+               "<ul><li>Item gamma</li><li>Item delta</li></ul>"
+               "<p>Before.</p><details><summary>More</summary><p>Hidden text.</p></details><p>After.</p>"
+               "<table><tr><th>Key</th><th>Value</th></tr><tr><td>Row one</td><td>x</td></tr></table>"
+               "<h2>Second</h2>" + FILLER + "<p>Omega last line.</p>")
+# the text before the cursor and from the cursor on, whitespace collapsed, across text nodes
+CURSOR_AT = """() => { const r = bnCursor.range(); if (!r) return null;
+  const all = document.createRange(); all.selectNodeContents(document.querySelector('main'));
+  const a = all.cloneRange(), b = all.cloneRange(); a.setEnd(r.startContainer, r.startOffset);
+  b.setStart(r.startContainer, r.startOffset);
+  const t = x => x.toString().replace(/\\s+/g, ' ');
+  return [t(a).slice(-30), t(b).slice(0, 30)]; }"""
+PLACE = """(text) => { const w = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+  let n; while ((n = w.nextNode())) { const i = n.nodeValue.indexOf(text); if (i !== -1) return bnCursor.place(n, i); }
+  throw new Error('no ' + text); }"""
+
+
+class PageCursor(Browser):
+    """With Vim keys on, a cursor sits in main's text: h l j k w b e 0 ^ $ { } gg G and Ctrl+d Ctrl+u move it,
+    / Enter puts it on a match and n N step from it, a click places it; with Vim keys off nothing of it shows."""
+
+    def setUp(self):
+        super().setUp()
+        self.open(self.write(CURSOR_BODY, "cursor"))
+        self.page.evaluate("bn.review.vim(true)")
+
+    def at(self, text: str) -> None:
+        self.page.evaluate(PLACE, text)
+
+    def after(self) -> str:
+        return self.page.evaluate(CURSOR_AT)[1]
+
+    def before(self) -> str:
+        return self.page.evaluate(CURSOR_AT)[0]
+
+    def keys(self, *keys: str) -> None:
+        for k in keys:
+            self.page.keyboard.press(k)
+
+    def drawn(self) -> dict:
+        """The cursor element's box and the box of the character it sits on."""
+        return self.page.evaluate("""() => { const c = document.querySelector('.bn-cursor'), r = bnCursor.range();
+          const x = r.cloneRange(); x.setEnd(r.startContainer, r.startOffset + 1);
+          const a = c.getBoundingClientRect(), b = x.getClientRects()[0];
+          return {shown: c.getClientRects().length > 0 && getComputedStyle(c).visibility !== 'hidden',
+                  left: a.left, top: a.top, bottom: a.bottom, charLeft: b.left, charTop: b.top}; }""")
+
+    def test_word_motions_and_line_edges(self):
+        self.at("Alpha")
+        self.keys("w")
+        self.assertTrue(self.after().startswith("one, two"), self.after())
+        self.keys("w")
+        self.assertTrue(self.after().startswith(", two"), "punctuation is a word of its own")
+        self.keys("w")
+        self.assertTrue(self.after().startswith("two-three"))
+        self.keys("b", "b")
+        self.assertTrue(self.after().startswith("one,"), self.after())
+        self.keys("e")
+        self.assertTrue(self.before().endswith("on") and self.after().startswith("e,"), "e stops on the last letter")
+        self.keys("$")
+        self.assertTrue(self.before().endswith("four") and self.after().startswith(".Beta"), "$ goes to the full stop")
+        self.keys("0")
+        self.assertTrue(self.after().startswith("Alpha"))
+        self.keys("^", "l", "l")
+        self.assertTrue(self.after().startswith("pha"), "l moves by a character")
+        self.keys("h")
+        self.assertTrue(self.after().startswith("lpha"))
+        self.keys("3", "w")
+        self.assertTrue(self.after().startswith("two-three"), "a count repeats the motion")
+        self.at("Beta")
+        self.keys("w")
+        self.assertTrue(self.after().startswith("boldword"), self.after())
+        self.keys("w")
+        self.assertTrue(self.after().startswith("end."), "a bold run inside a word is part of it")
+        self.keys("w", "w")
+        self.assertTrue(self.after().startswith("Item gamma"), "w goes on into the next block")
+
+    def test_lines_and_blocks(self):
+        self.at("Alpha")
+        self.keys("j")
+        self.assertTrue(self.after().startswith("Beta"), self.after())
+        self.keys("j")
+        self.assertTrue(self.after().startswith("Item gamma"), self.after())
+        self.keys("k", "k")
+        self.assertTrue(self.after().startswith("Alpha"))
+        self.at("two")
+        self.keys("}")
+        self.assertTrue(self.after().startswith("Beta"), self.after())
+        self.keys("}", "}")
+        self.assertTrue(self.after().startswith("Item delta"), "each list item is a block")
+        self.keys("}", "}")
+        self.assertTrue(self.after().startswith("More"), "the closed details' summary")
+        self.keys("}")
+        self.assertTrue(self.after().startswith("After."), "the folded text is skipped")
+        self.keys("}", "}")
+        self.assertTrue(self.after().startswith("Row one"), "each table row is a block")
+        self.keys("{")
+        self.assertTrue(self.after().startswith("Key"), self.after())
+        self.at("Before")
+        self.keys("j")
+        self.assertTrue(self.after().startswith("More"))
+        self.keys("j")
+        self.assertTrue(self.after().startswith("After."), "j skips the folded text")
+        self.keys("G")
+        self.assertTrue(self.after().startswith("Omega last line."), self.after())
+        self.assertGreater(self.page.evaluate("window.scrollY"), 1000, "the view follows the cursor down")
+        d = self.drawn()
+        self.assertTrue(d["shown"])
+        self.assertTrue(60 < d["top"] < 800, d)
+        self.keys("g", "g")
+        self.assertEqual(self.after()[:2], "TF", "gg goes to the page's first text, the title")
+        self.assertLess(self.page.evaluate("window.scrollY"), 50)
+
+    def test_cursor_is_drawn_on_its_character_and_survives_a_resize(self):
+        self.at("two")
+        d = self.drawn()
+        self.assertTrue(d["shown"])
+        self.assertLess(abs(d["left"] - d["charLeft"]), 2, d)
+        self.assertLess(abs(d["top"] - d["charTop"]), 4, d)
+        self.page.set_viewport_size({"width": 390, "height": 800})
+        self.page.wait_for_timeout(100)
+        d = self.drawn()
+        self.assertLess(abs(d["left"] - d["charLeft"]), 2, "the cursor follows its character after a resize")
+        self.assertLess(abs(d["top"] - d["charTop"]), 4, d)
+        self.assertTrue(self.after().startswith("two"))
+
+    def test_search_puts_the_cursor_on_a_match_and_n_steps_from_it(self):
+        kb = self.page.keyboard
+        kb.press("/")
+        kb.type("item")
+        kb.press("Enter")
+        self.assertNotEqual(self.page.evaluate("document.activeElement.id"), "bn-q", "Enter goes back to the page")
+        self.assertTrue(self.after().startswith("Item gamma"), self.after())
+        cur = "document.querySelector('mark.bn-hit.current').parentNode.textContent"
+        kb.press("n")
+        self.assertTrue(self.after().startswith("Item delta"), self.after())
+        self.assertEqual(self.page.evaluate(cur), "Item delta", "the match is the current one")
+        kb.press("N")
+        self.assertTrue(self.after().startswith("Item gamma"))
+        self.at("Row one")
+        kb.press("N")
+        self.assertTrue(self.after().startswith("Item delta"), "N steps back from the cursor, not from the last match")
+        self.assertEqual(self.page.evaluate(cur), "Item delta")
+
+    def test_a_click_places_the_cursor(self):
+        box = self.page.evaluate("""() => { const t = document.querySelectorAll('main p')[1].lastChild;
+          const r = document.createRange(), i = t.nodeValue.indexOf('end'); r.setStart(t, i); r.setEnd(t, i + 1);
+          const b = r.getBoundingClientRect(); return [b.left, b.top + b.height / 2]; }""")
+        self.page.mouse.click(box[0] + 1, box[1])
+        self.assertTrue(self.after().startswith("end."), self.after())
+        self.keys("b")
+        self.assertTrue(self.after().startswith("boldword"))
+
+    def test_ctrl_d_and_ctrl_u_carry_the_cursor(self):
+        self.at("Alpha")
+        top = self.drawn()["top"]
+        self.keys("Control+d")
+        y = self.page.evaluate("window.scrollY")
+        self.assertGreater(y, 300, "Ctrl+d still scrolls half a page")
+        d = self.drawn()
+        self.assertTrue(d["shown"] and 60 < d["top"] < 800, d)
+        self.assertLess(abs(d["top"] - top), 40, "the cursor keeps its place on the screen")
+        self.assertFalse(self.after().startswith("Alpha"), "and so moves down the text")
+        self.keys("Control+u")
+        self.assertLess(self.page.evaluate("window.scrollY"), y - 300, "Ctrl+u scrolls back up")
+        self.assertTrue(self.after().startswith("Alpha"), self.after())
+
+    def test_the_cursor_stays_out_of_text_boxes(self):
+        kb = self.page.keyboard
+        self.at("Beta")
+        kb.press("c")
+        self.assertFalse(self.page.evaluate("bn.review.isOpen()"), "c alone no longer opens the panel")
+        kb.press("?")
+        self.assertIsNone(self.page.evaluate("bn.review.dialog()"), "nor ? the shortcuts")
+        kb.press(" ")
+        kb.press("n")
+        self.assertEqual(self.page.evaluate("document.activeElement.id"), "bn-notes", "Space n goes to the notes")
+        kb.type("jjw")
+        self.assertTrue(self.after().startswith("Beta"), "keys in a box leave the cursor alone")
+        for _ in range(3):
+            if self.page.evaluate("document.activeElement.id") != "bn-notes":
+                break
+            kb.press("Escape")
+        self.assertNotEqual(self.page.evaluate("document.activeElement.id"), "bn-notes")
+        self.assertTrue(self.after().startswith("Beta"), "Esc gives the page back with the cursor where it was")
+        kb.press("w")
+        self.assertTrue(self.after().startswith("boldword"))
+        kb.press(" ")
+        kb.press("?")
+        rows = self.page.evaluate("""() => [...document.querySelectorAll('.bn-dialog-keys dt')].map(dt =>
+          dt.textContent.replace(/\\s+/g, ' ').trim())""")
+        for k in ["n", "c", "?", "d"]:
+            self.assertNotIn(k, rows, "a bare key that Vim keys take is not listed")
+        for k in ["Space c", "Ctrl u", "w b e", "{ }", "n N"]:
+            self.assertIn(k, rows)
+
+    def test_vim_keys_off_leave_the_page_as_before(self):
+        p = self.write(sections("<p>Alpha one.</p><p>Beta two.</p>"), "cursor-off")
+        self.open(p)
+        p.write_text(page_html(sections("<p>Alpha one changed.</p><p>Beta two changed.</p>"), "cursor-off"))
+        self.open(p)
+        self.page.evaluate("bn.review.vim(false)")
+        kb = self.page.keyboard
+        self.assertEqual(self.page.locator(".bn-cursor:visible").count(), 0, "no cursor without Vim keys")
+        kb.press("j")
+        kb.press("k")
+        self.assertEqual(self.page.evaluate("window.scrollY"), 0, "j and k do nothing")
+        self.assertEqual(self.page.locator(".bn-cursor:visible").count(), 0)
+        kb.press("d")
+        self.assertFalse(self.page.evaluate("bnChanges.state().on"), "d hides the changes")
+        kb.press("c")
+        self.assertTrue(self.page.evaluate("bn.review.isOpen()"), "c opens the panel")
+        kb.press("n")
+        self.assertEqual(self.page.evaluate("document.activeElement.id"), "bn-notes", "n goes to the notes")
+        self.page.evaluate("document.activeElement.blur()")
+        kb.press("?")
+        self.assertIsNotNone(self.page.evaluate("bn.review.dialog()"), "? shows the shortcuts")
+        self.page.evaluate("bn.review.vim(true)")
+        self.assertEqual(self.page.locator(".bn-cursor:visible").count(), 1, "the cursor shows with Vim keys")
+
+    def spot(self) -> list:
+        """The cursor's text node and offset in it."""
+        return self.page.evaluate("() => { const r = bnCursor.range(); return [r.startContainer.nodeValue, r.startOffset]; }")
+
+    def test_after_a_wheel_scroll_the_keys_start_from_the_screen(self):
+        self.open(self.write(CURSOR_BODY + FILLER * 3, "cursor-long", "long.html"))
+        self.page.evaluate("bn.review.vim(true)")
+        self.at("Alpha")
+        self.page.mouse.move(600, 400)
+        self.page.mouse.wheel(0, 2500)
+        self.page.wait_for_function("window.scrollY > 2000")
+        self.page.wait_for_timeout(200)
+        y = self.page.evaluate("window.scrollY")
+        self.keys("Control+d")
+        self.assertGreater(self.page.evaluate("window.scrollY"), y + 200, "Ctrl+d goes on down from where the reader is")
+        d = self.drawn()
+        self.assertTrue(d["shown"] and 60 < d["top"] < 800, d)
+        self.page.mouse.wheel(0, 1500)
+        self.page.wait_for_timeout(300)
+        y = self.page.evaluate("window.scrollY")
+        self.keys("j")
+        self.assertEqual(self.page.evaluate("window.scrollY"), y, "j moves within the visible text")
+        d = self.drawn()
+        self.assertTrue(d["shown"] and 60 < d["top"] < 800, d)
+
+    def test_a_wide_table_scrolls_itself_to_show_the_cursor(self):
+        cells = lambda r: "".join(f"<td>r{r}c{c}</td>" for c in range(13))
+        head = "<tr>" + "".join(f"<th>H{c}</th>" for c in range(13)) + "</tr>"
+        body = "<p>Before.</p><table>" + head + "".join(f"<tr>{cells(r)}</tr>" for r in range(45)) + "</table><p>After.</p>"
+        self.page.set_viewport_size({"width": 390, "height": 800})
+        self.open(self.write(body, "cursor-table", "table.html"))
+        self.page.evaluate("bn.review.vim(true)")
+        pane = "document.querySelector('.bn-table')"
+        self.assertTrue(self.page.evaluate(pane + ".scrollWidth > " + pane + ".clientWidth"), "the table scrolls sideways")
+        self.at("r0c0")
+        self.keys("1", "2", "w")
+        self.assertTrue(self.after().startswith("r0c12"), self.after())
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390, "the page does not widen")
+        self.assertGreater(self.page.evaluate(pane + ".scrollLeft"), 0, "the table scrolls to the cursor")
+        box = self.page.evaluate(pane + ".getBoundingClientRect().toJSON()")
+        d = self.drawn()
+        self.assertTrue(d["shown"] and box["left"] <= d["left"] < box["right"], [d, box])
+        self.keys(*["}"] * 40)
+        self.assertTrue(self.after().startswith("r40c0"), self.after())
+        self.assertGreater(self.page.evaluate(pane + ".scrollTop"), 0, "the table scrolls down to the cursor")
+        box = self.page.evaluate(pane + ".getBoundingClientRect().toJSON()")
+        d = self.drawn()
+        self.assertTrue(d["shown"] and box["top"] < d["top"] < box["bottom"], [d, box])
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)
+
+    def test_spaces_code_lines_counts_and_hidden_text(self):
+        self.open(self.write("<p>a b</p><pre>  abc  </pre><pre>abcd\nwxyz\nqrst</pre><p>x\U0001F9EAy</p>"
+                             "<p>shown <span style='visibility:hidden'>secret</span> "
+                             "<span contenteditable>typed</span> tail</p>", "cursor-spaces", "spaces.html"))
+        self.page.evaluate("bn.review.vim(true)")
+        self.at("a b")
+        self.keys("l")
+        self.assertEqual(self.spot(), ["a b", 1], "a space is a place for the cursor")
+        self.keys("l", "h")
+        self.assertEqual(self.spot(), ["a b", 1], "h from b stops on the space")
+        self.at("abc")
+        self.keys("0")
+        self.assertEqual(self.spot(), ["  abc  ", 0], "0 goes to column 0 of a code line")
+        self.keys("^")
+        self.assertEqual(self.spot(), ["  abc  ", 2], "^ skips the indentation")
+        self.keys("$")
+        self.assertEqual(self.spot(), ["  abc  ", 6], "$ goes to the line's last character")
+        code = "abcd\nwxyz\nqrst"
+        self.at("abcd")
+        self.keys("l", "l", "j")
+        self.assertEqual(self.spot(), [code, 7], "j keeps the column")
+        self.keys("j", "k")
+        self.assertEqual(self.spot(), [code, 7], "j then k comes back to the same column")
+        self.keys("k", "2", "$")
+        self.assertEqual(self.spot(), [code, 8], "2$ goes to the end of the next line")
+        self.at("x\U0001F9EA")
+        self.keys("l")
+        self.assertEqual(self.spot()[1], 1)
+        self.keys("l")
+        self.assertEqual(self.spot()[1], 3, "l steps over the whole emoji")
+        self.keys("h")
+        self.assertEqual(self.spot()[1], 1)
+        self.at("shown")
+        self.keys("w")
+        self.assertTrue(self.after().startswith("tail"), "w skips invisible and editable text: " + self.after())
+        self.keys("g", "g", "3", "G")
+        self.assertEqual(self.spot(), ["  abc  ", 2], "3G goes to the third block")
 
 
 class InApp(Browser):
@@ -1704,6 +2022,7 @@ class Palette(Browser):
         self.assertIn("Comments panel", self.names())
         kb.press("Meta+K")
         self.assertFalse(self.is_open(), "Cmd+K again closes it")
+        kb.press(" ")
         kb.press("n")
         kb.press("Meta+K")
         self.assertTrue(self.is_open(), "Cmd+K works while a text box has focus")
@@ -1715,6 +2034,7 @@ class Palette(Browser):
         kb.press(":")
         self.assertTrue(self.is_open())
         kb.press("Escape")
+        kb.press(" ")
         kb.press("n")
         kb.type("a:b")
         self.assertFalse(self.is_open(), "`:` typed in a box stays text")
@@ -1803,6 +2123,7 @@ class Palette(Browser):
 
     def test_esc_closes_it_and_returns_focus_where_it_was(self):
         kb = self.page.keyboard
+        kb.press(" ")
         kb.press("n")
         kb.type("draft")
         kb.press("Meta+K")
@@ -2431,6 +2752,36 @@ class AppLeader(InApp):
         self.page.keyboard.press(" ")
         self.assertFalse(inner.evaluate("document.documentElement.hasAttribute('data-bn-lead')"), "no leader sequence")
         self.assertEqual(self.page.evaluate("document.activeElement.tagName"), "BODY", "the page does not take the focus")
+
+
+class AppCursor(InApp):
+    """In the app, the page's cursor motions work inside the iframe once the page has the focus."""
+
+    DOC_ID = "app-cursor"
+
+    def setUp(self):
+        super().setUp()
+        (self.dir / "docs" / "page.html").write_text(
+            f'<!DOCTYPE html><html lang="en" data-doc-id="{self.DOC_ID}"><head><meta charset="utf-8"><title>Page</title>'
+            '<link rel="stylesheet" href="/_template/report.css"><script src="/_template/report.js"></script>'
+            f'</head><body><main><h1>Page</h1>{CURSOR_BODY}</main></body></html>')
+
+    def test_motions_move_the_cursor_in_the_iframe(self):
+        self.open_app()
+        inner = self.page.frames[1]
+        inner.evaluate("bn.review.vim(true)")
+        self.frame.locator("main p").first.click()
+        self.page.wait_for_timeout(400)  # past the click's tap timer
+        inner.evaluate(PLACE, "Alpha")
+        kb = self.page.keyboard
+        kb.press("w")
+        kb.press("w")
+        self.assertTrue(inner.evaluate(CURSOR_AT)[1].startswith(", two"))
+        kb.press("}")
+        self.assertTrue(inner.evaluate(CURSOR_AT)[1].startswith("Beta"))
+        kb.press("G")
+        self.assertTrue(inner.evaluate(CURSOR_AT)[1].startswith("Omega last line."))
+        self.assertIn("#/r/", self.page.url, "the keys stay on the page")
 
 
 if __name__ == "__main__":

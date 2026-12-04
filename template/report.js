@@ -167,10 +167,15 @@
     return (e.metaKey || e.ctrlKey) && (parts.indexOf('Shift') === -1 || e.shiftKey) &&
       (e.key.toLowerCase() === k.toLowerCase() || e.code === 'Key' + k.toUpperCase());
   }
+  /* With Vim keys a bare key that repeats the command's leader (c, d, n, ?) gives way to the page cursor's keys:
+     Space and the key run the command instead. */
+  function bareKeys(c) {
+    return vimKeys() && c.leader ? c.keys.filter(function (k) { return k !== c.leader; }) : c.keys;
+  }
   document.addEventListener('keydown', function (e) {
     for (var i = 0; i < commands.length; i++) {
       var c = commands[i];
-      if (c.local || !c.keys.some(function (k) { return keyMatches(e, k, c.ime); })) continue;
+      if (c.local || !bareKeys(c).some(function (k) { return keyMatches(e, k, c.ime); })) continue;
       if (!c.when()) return;
       e.preventDefault();
       if (!e.repeat || c.repeat) c.run();
@@ -295,7 +300,7 @@
         opt.id = id + '-' + i;
         opt.setAttribute('role', 'option');
         opt.appendChild(el('span', 'bn-pal-name', c.name));
-        var kh = keysHtml(c.keys), lead = c.leader && vimKeys() ? leaderHtml(c.leader) : '';
+        var kh = keysHtml(bareKeys(c)), lead = c.leader && vimKeys() ? leaderHtml(c.leader) : '';
         kh = kh && lead ? kh + ' or ' + lead : kh || lead;
         if (kh) { var k = el('span', 'bn-pal-keys'); k.innerHTML = kh; opt.appendChild(k); }
         opt.addEventListener('mousemove', function () { if (sel !== i) select(i); });
@@ -372,7 +377,8 @@
   /* ---------- Leader keys: with Vim keys, Space outside a text box, then the keys of a command's `leader` ----------
      After a short pause a hint lists the next keys of the commands the page offers now (when() true); a group (m in
      the app) shows its own keys and opens on its key. The last key runs the command; Esc, an unbound key, a Cmd, Ctrl
-     or Alt key, or a click cancels. With Vim keys Ctrl+D and Ctrl+F also scroll half a page and a page. The listener
+     or Alt key, or a click cancels. With Vim keys Ctrl+D, Ctrl+U and Ctrl+F also scroll down half a page, up half a
+     page and down a page, carrying the page cursor (Page cursor in setupPage). The listener
      sits on window in the capture phase, so a leader's keys reach no other handler (the app's Esc among them). */
   var LEAD_GROUPS = { m: 'Status' }, lead = null;
   /* The keys that can follow seq: { key, cmd } for a command, { key, subs } for a group; letters first. */
@@ -432,7 +438,7 @@
     lead = null;
   }
   /* Without Vim keys, under a dialog, the palette, the figure viewer or an open menu (More, the app's Status), Space
-     and Ctrl+D or F stay the browser's. */
+     and Ctrl+D, U or F stay the browser's. */
   function leadBlocked() {
     var lb = $('bn-lightbox');
     return !vimKeys() || !!modal || !!pal || !!(lb && !lb.hidden) ||
@@ -447,7 +453,7 @@
   }
   /* The code of the key that ended a sequence: its auto-repeats go nowhere until its keyup, so a held ] that cancels
      does not then step to the next change. html carries it as data-bn-held, so a host page's Esc skips them too. */
-  var held = null;
+  var held = null, pageCursor = null;
   function hold(code) {
     held = code;
     if (code) document.documentElement.setAttribute('data-bn-held', code);
@@ -462,7 +468,7 @@
     }
     if (lead) {
       if (/^(Shift|Control|Alt|Meta|CapsLock)$/.test(e.key)) return;
-      if (mods || e.isComposing || e.keyCode === 229) leadEnd(); /* and on: Ctrl+D or F scrolls below */
+      if (mods || e.isComposing || e.keyCode === 229) leadEnd(); /* and on: Ctrl+D, U or F scrolls below */
       else {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -481,11 +487,13 @@
       e.stopImmediatePropagation();
       if (!e.repeat) leadStart();
     }
-    else if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (k === 'd' || k === 'f') && !leadOff(e)) {
+    else if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (k === 'd' || k === 'u' || k === 'f') && !leadOff(e)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       var bar = document.querySelector('.bn-bar'), h = window.innerHeight - (bar ? bar.offsetHeight : 0);
-      window.scrollBy({ top: k === 'd' ? h / 2 : h - 40, behavior: 'instant' });
+      var dy = k === 'd' ? h / 2 : k === 'u' ? -h / 2 : h - 40;
+      if (pageCursor) pageCursor.scroll(dy);
+      else window.scrollBy({ top: dy, behavior: 'instant' });
     }
   }, true);
   window.addEventListener('keyup', function (e) { if (e.code === held) hold(null); }, true);
@@ -1563,7 +1571,12 @@
     }
     /* stay: the page changed under an open search (an option's text edited); keep the current hit's place, no scroll */
     function run(qRaw, stay) {
-      var was = cur;
+      var was = cur, keep = cursor && cursor.save();
+      try { markHits(qRaw, stay, was); } finally { if (cursor) cursor.restore(keep); }
+    }
+    /* run's work; the marks it adds and removes split and merge text nodes, so run keeps the page cursor's place by
+       its character count instead of its Range */
+    function markHits(qRaw, stay, was) {
       clearHits();
       var q = '', prev = true, i, ch;
       qRaw = String(qRaw).trim();
@@ -1648,6 +1661,8 @@
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') {
         e.preventDefault();
+        /* With Vim keys Enter goes back to the page, the cursor on the first match from it (Shift: the last before) */
+        if (vimKeys()) { flush(); if (cursor.toMatch(e.shiftKey ? -1 : 1, true)) input.blur(); return; }
         if (flush()) return;
         go(cur + (e.shiftKey ? -1 : 1));
       } else if (e.key === 'Escape') {
@@ -1726,10 +1741,429 @@
     };
     window.bnFold = foldApi;
     window.bnChanges = changes;
+    var cursor = pageCursor = setupCursor(main, { skip: SKIP, barH: barH, go: go, hits: function () { return groups; } });
     spy();
     changes.place();
-    return { barH: barH, search: api, reveal: reveal, changes: changes,
+    return { barH: barH, search: api, reveal: reveal, changes: changes, cursor: cursor,
              outline: function () { return links.map(function (a) { return a.firstChild.textContent; }); } };
+  }
+
+  /* ================= Page cursor (Vim keys) =================
+     With Vim keys on, a cursor sits on a character of main's reading text: its place is a collapsed live Range on a
+     text node. h l j k w b e 0 ^ $ { } gg G (a count first repeats them; 3G goes to the third block), n N and
+     Ctrl+D, U or F move it over the visible text; the page's own UI, skipped text (o.skip), folded, filtered-out,
+     closed-details, invisible and editable text are not in its way. The page and any pane it sits in scroll to keep
+     it in sight, a key after the reader scrolled it away starts from the screen, a click puts it where it lands, and
+     it is drawn as div.bn-cursor over its character. o: { skip, barH(), go(i, quiet), hits() } from the page's search. */
+  function setupCursor(main, o) {
+    var rng = null, goal = null, count = '', gPend = false, list = null, frame = 0;
+    var box = ui(el('div', 'bn-cursor'));
+    box.hidden = true;
+    box.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(box);
+    var BLOCK = 'p, li, h1, h2, h3, h4, h5, h6, tr, pre, summary, dt, dd, blockquote, figcaption';
+    var WORD = /[\p{L}\p{N}_]/u;
+
+    /* The text the cursor walks: main's visible text nodes in order, each with its block (the nearest box that is
+       not inline), since a block's edge parts words like a space does. Made again after the page changes. */
+    function shut(n) {
+      for (var d = n.parentElement.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) {
+        var s = d.querySelector(':scope > summary');
+        if (!s || !s.contains(n)) return true;
+      }
+      return false;
+    }
+    function texts() {
+      if (list) return list;
+      var nodes = [], blks = [], disp = new Map();
+      function blockOf(e) {
+        for (; e && e !== main; e = e.parentElement) {
+          var v = disp.get(e);
+          if (v === undefined) { v = !/^inline/.test(getComputedStyle(e).display); disp.set(e, v); }
+          if (v) return e;
+        }
+        return main;
+      }
+      var w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT), n, p, u;
+      while ((n = w.nextNode())) {
+        p = n.parentElement;
+        if (!n.nodeValue.length || !p || p.closest(o.skip) || ((u = p.closest('[data-bn-ui], .bn-fold-hide, .bn-out')) && main.contains(u)) ||
+            !p.getClientRects().length || p.isContentEditable || getComputedStyle(p).visibility !== 'visible' || shut(n)) continue;
+        nodes.push(n); blks.push(blockOf(p));
+      }
+      list = { nodes: nodes, blks: blks, bel: [] };
+      return list;
+    }
+    new MutationObserver(function () { list = null; later(); }).observe(main, {
+      childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'open', 'hidden', 'style']
+    });
+
+    /* A place is { k: index into list.nodes, i: offset of a code point's first unit }. */
+    function node(p) { return list.nodes[p.k]; }
+    function len(s, i) { var c = s.charCodeAt(i); return c >= 0xD800 && c < 0xDC00 && i + 1 < s.length ? 2 : 1; }
+    function start(s, i) { var c = s.charCodeAt(i); return i > 0 && c >= 0xDC00 && c < 0xE000 && len(s, i - 1) === 2 ? i - 1 : i; }
+    function cls(p) { var s = node(p).nodeValue, c = s.substr(p.i, len(s, p.i)); return /\s/.test(c) ? 0 : WORD.test(c) ? 2 : 1; }
+    function step(p, d) {
+      var k = p.k, s = list.nodes[k].nodeValue, i = d > 0 ? p.i + len(s, p.i) : p.i - 1;
+      if (i < 0 || i >= s.length) {
+        k += d;
+        if (k < 0 || k >= list.nodes.length) return null;
+        s = list.nodes[k].nodeValue;
+        i = d > 0 ? 0 : s.length - 1;
+      }
+      return { k: k, i: start(s, i) };
+    }
+    function gap(a, b) { return a.k !== b.k && list.blks[a.k] !== list.blks[b.k]; }
+    function same(a, b) { return a.k === b.k && a.i === b.i; }
+    function before(a, b) { return a.k < b.k || (a.k === b.k && a.i < b.i); }
+    /* The character's box; null for a space the layout collapsed. A rendered space is a place too; ink is a
+       character that is not blank, where a block, the page or the screen starts. */
+    function rect(p) {
+      var r = document.createRange(), n = node(p);
+      r.setStart(n, p.i); r.setEnd(n, p.i + len(n.nodeValue, p.i));
+      var rs = r.getClientRects();
+      for (var j = 0; j < rs.length; j++) if (rs[j].width > 0) return rs[j];
+      return null;
+    }
+    function ink(p) { return cls(p) !== 0 && !!rect(p); }
+    function mid(r) { return (r.top + r.bottom) / 2; }
+    function firstSolid(k) {
+      for (var p = { k: k, i: 0 }; p && p.k === k; p = step(p, 1)) if (ink(p)) return p;
+      return null;
+    }
+
+    /* Where the Range points, as a place on visible text: a boundary between nodes, or in text that went out of
+       sight, moves on to the next visible character (or back to the last one). */
+    function cur() {
+      if (!rng) return null;
+      var L = texts(), n = rng.startContainer, k = L.nodes.indexOf(n), p = null, q;
+      if (k === -1 && n.nodeType === 3) { list = null; L = texts(); k = L.nodes.indexOf(n); } /* the list may predate it */
+      if (k === -1) {
+        var lo = 0, hi = L.nodes.length;
+        try {
+          while (lo < hi) { var m = (lo + hi) >> 1; if (rng.comparePoint(L.nodes[m], 0) < 0) lo = m + 1; else hi = m; }
+        } catch (e) { lo = 0; }
+        if (lo < L.nodes.length) p = { k: lo, i: 0 };
+        else if (L.nodes.length) p = { k: L.nodes.length - 1, i: L.nodes[L.nodes.length - 1].nodeValue.length - 1 };
+      } else p = { k: k, i: start(n.nodeValue, Math.min(rng.startOffset, n.nodeValue.length - 1)) };
+      if (!p) return null;
+      for (q = p; q; q = step(q, 1)) if (rect(q)) return set(q);
+      for (q = p; q; q = step(q, -1)) if (rect(q)) return set(q);
+      return null;
+    }
+    /* The cursor's place, or, when the reader scrolled it out of sight, the first line on screen (as Vim keeps it) */
+    function here() {
+      var p = cur(), r = p && rect(p), s;
+      if (r && (r.bottom <= o.barH() || r.top >= window.innerHeight) && (s = onScreen(24))) { goal = null; return set(s); }
+      return p;
+    }
+    function set(p) {
+      if (!rng) rng = document.createRange();
+      rng.setStart(node(p), p.i);
+      rng.collapse(true);
+      return p;
+    }
+
+    /* ----- Motions: each takes a place and returns the new one (the same when it cannot move) ----- */
+    function lr(p, d) {
+      for (var a = p, q; (q = step(a, d)); a = q) { if (gap(a, q)) break; if (rect(q)) return q; }
+      return p;
+    }
+    /* The farthest character on p's visual line in direction d */
+    function lineEdge(p, d) {
+      var r0 = rect(p), best = p;
+      for (var a = p, q; (q = step(a, d)); a = q) {
+        if (gap(a, q)) break;
+        var r = rect(q);
+        if (!r) continue;
+        if (Math.abs(mid(r) - mid(r0)) > r0.height / 2) break;
+        best = q;
+      }
+      return best;
+    }
+    /* ^: the line's first non-blank; $: its last character, a blank only where the text keeps its spaces (code) */
+    function lineStart(p) {
+      var q = lineEdge(p, -1), e = lineEdge(p, 1);
+      while (cls(q) === 0 && before(q, e)) q = lr(q, 1);
+      return q;
+    }
+    function lineEnd(p) {
+      var q = lineEdge(p, 1), s = lineEdge(p, -1), cs = getComputedStyle(node(q).parentElement), ws = cs.whiteSpaceCollapse;
+      if (ws ? ws !== 'collapse' && ws !== 'preserve-breaks' : /^(pre|pre-wrap|break-spaces)$/.test(cs.whiteSpace)) return q;
+      while (cls(q) === 0 && before(s, q)) q = lr(q, -1);
+      return q;
+    }
+    function cx(r) { return (r.left + r.right) / 2; }
+    /* The character on the next visual line in direction d whose box holds the goal column (a character's centre),
+       else the nearest one */
+    function vert(p, d) {
+      var r0 = rect(p), x = goal === null ? cx(r0) : goal, line = null, best = p, bestDx = Infinity;
+      for (var a = p, q; (q = step(a, d)); a = q) {
+        var r = rect(q);
+        if (!r) continue;
+        var m = mid(r);
+        if (!line) { if (d > 0 ? m > r0.bottom : m < r0.top) line = r; else continue; }
+        else if (d > 0 ? m > line.bottom : m < line.top) break;
+        var dx = x < r.left ? r.left - x : x >= r.right ? x - r.right + .5 : 0;
+        if (dx < bestDx || (dx === bestDx && d < 0)) { best = q; bestDx = dx; }
+      }
+      return best;
+    }
+    /* Vim's words: a run of letters, digits and _, or a run of other non-blank characters */
+    function wordFwd(p) {
+      var c = cls(p), blank = c === 0, q = p;
+      for (var r; (r = step(q, 1)); ) {
+        if (gap(q, r)) blank = true;
+        q = r;
+        var k = cls(q);
+        if (k === 0) { blank = true; continue; }
+        if ((blank || k !== c) && rect(q)) return q;
+      }
+      return p;
+    }
+    function wordEnd(p) {
+      var q = step(p, 1);
+      while (q && cls(q) === 0) q = step(q, 1);
+      if (!q) return p;
+      for (var c = cls(q), r; (r = step(q, 1)) && !gap(q, r) && cls(r) === c; ) q = r;
+      return q;
+    }
+    function wordBack(p) {
+      var q = step(p, -1);
+      while (q && cls(q) === 0) q = step(q, -1);
+      if (!q) return p;
+      for (var c = cls(q), r; (r = step(q, -1)) && !gap(r, q) && cls(r) === c; ) q = r;
+      return q;
+    }
+    function blockEl(k) {
+      if (!list.bel[k]) {
+        var b = list.nodes[k].parentElement.closest(BLOCK);
+        list.bel[k] = b && main.contains(b) ? b : list.blks[k];
+      }
+      return list.bel[k];
+    }
+    function blockStart(k) {
+      var B = blockEl(k), j = k, s;
+      while (j > 0 && blockEl(j - 1) === B) j--;
+      for (; j < list.nodes.length && blockEl(j) === B; j++) if ((s = firstSolid(j))) return s;
+      return null;
+    }
+    function nextBlock(p) {
+      var B = blockEl(p.k), s;
+      for (var k = p.k + 1; k < list.nodes.length; k++) if (blockEl(k) !== B && (s = firstSolid(k))) return s;
+      return p;
+    }
+    function prevBlock(p) {
+      var s = blockStart(p.k), B = blockEl(p.k);
+      if (s && before(s, p)) return s;
+      for (var k = (s ? s.k : p.k) - 1; k >= 0; k--) if (blockEl(k) !== B && firstSolid(k)) return blockStart(k);
+      return p;
+    }
+    function first() {
+      for (var k = 0, s; k < list.nodes.length; k++) if ((s = firstSolid(k))) return s;
+      return null;
+    }
+    function last() {
+      for (var k = list.nodes.length - 1; k >= 0; k--) {
+        for (var i = list.nodes[k].nodeValue.length - 1; i >= 0; i--) if (ink({ k: k, i: i })) return lineStart({ k: k, i: i });
+      }
+      return null;
+    }
+    /* The first character on screen at least m px below the bar, where the cursor starts */
+    function onScreen(m) {
+      var y = o.barH() + (m || 0);
+      texts();
+      for (var k = 0, s, r; k < list.nodes.length; k++) {
+        if (list.nodes[k].parentElement.getBoundingClientRect().bottom <= y) continue;
+        for (s = { k: k, i: 0 }; s && s.k === k; s = step(s, 1)) if (ink(s) && (r = rect(s)).top >= y) return s;
+      }
+      return first();
+    }
+
+    /* ----- Drawing and keeping it in view ----- */
+    /* The boxes between the cursor's text and main that clip what overflows them (a wide table's pane) */
+    function panes(p) {
+      var out = [];
+      for (var e = node(p).parentElement; e && e !== main; e = e.parentElement) {
+        var cs = getComputedStyle(e);
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') out.push(e);
+      }
+      return out;
+    }
+    /* The box is drawn over the part of the character its panes leave in sight, and hidden when they clip it all,
+       so it never sticks out of a pane and widens the page */
+    function redraw() {
+      var p = vimKeys() ? cur() : null, r = p && rect(p);
+      if (r) {
+        var L = r.left, T = r.top, R = r.right, B = r.bottom;
+        panes(p).forEach(function (e) {
+          var b = e.getBoundingClientRect();
+          L = Math.max(L, b.left); T = Math.max(T, b.top); R = Math.min(R, b.right); B = Math.min(B, b.bottom);
+        });
+        r = R > L && B > T ? { left: L, top: T, width: R - L, height: B - T } : null;
+      }
+      box.hidden = !r;
+      if (!r) return;
+      var s = box.style;
+      s.width = Math.max(r.width, 2) + 'px'; s.height = r.height + 'px';
+      s.left = (r.left + window.scrollX) + 'px'; s.top = (r.top + window.scrollY) + 'px';
+      var b = box.getBoundingClientRect();
+      if (Math.abs(b.left - r.left) > .5 || Math.abs(b.top - r.top) > .5) {
+        s.left = (parseFloat(s.left) + r.left - b.left) + 'px'; s.top = (parseFloat(s.top) + r.top - b.top) + 'px';
+      }
+    }
+    function later() { if (!frame) frame = requestAnimationFrame(function () { frame = 0; redraw(); }); }
+    /* Scroll each pane that scrolls, innermost first, then the page, until the character is in sight */
+    function show(p) {
+      var r = rect(p), top = o.barH() + 24, bot = window.innerHeight - 24, h = window.innerHeight;
+      if (!r) return;
+      panes(p).forEach(function (e) {
+        var b = e.getBoundingClientRect(), m = 24, L = b.left + e.clientLeft, T = b.top + e.clientTop;
+        var R = L + e.clientWidth, B = T + e.clientHeight, th = e.querySelector('thead');
+        if (th && !th.contains(node(p))) T += th.offsetHeight;
+        var dx = e.scrollWidth <= e.clientWidth ? 0 : r.left < L + m ? r.left - L - m : r.right > R - m ? r.right - R + m : 0;
+        var dy = e.scrollHeight <= e.clientHeight ? 0 : r.top < T + m ? r.top - T - m : r.bottom > B - m ? r.bottom - B + m : 0;
+        if (dx || dy) { e.scrollLeft += dx; e.scrollTop += dy; r = rect(p); }
+      });
+      if (r.top >= top && r.bottom <= bot) return;
+      var far = r.bottom < top - h / 2 || r.top > bot + h / 2;
+      var dy = far ? r.top - (top + bot) / 2 : r.top < top ? r.top - top : r.bottom - bot;
+      window.scrollBy({ top: dy, behavior: 'instant' });
+    }
+    function moveTo(p, keepGoal) {
+      set(p);
+      if (!keepGoal) goal = null;
+      show(p);
+      redraw();
+    }
+
+    /* Ctrl+D, U, F: scroll by dy and take the cursor along the lines it scrolled past, so it keeps its place on screen */
+    function scroll(dy) {
+      var p = vimKeys() && here(), r0 = p && rect(p);
+      window.scrollBy({ top: dy, behavior: 'instant' });
+      if (!r0) return;
+      /* the line nearest the screen top the cursor had before the scroll */
+      var d = dy > 0 ? 1 : -1, q = p, best = p, dist = Math.abs(rect(p).top - r0.top), n, t;
+      if (goal === null) goal = cx(r0);
+      while (!same(n = vert(q, d), q)) {
+        q = n;
+        t = Math.abs(rect(q).top - r0.top);
+        if (t > dist && (d > 0 ? rect(q).top > r0.top : rect(q).top < r0.top)) break;
+        if (t < dist) { best = q; dist = t; }
+      }
+      moveTo(best, true);
+    }
+
+    /* n N: the next match after the cursor, or the last before it; inclusive counts one at the cursor (the search
+       box's Enter). Wraps around like Vim. */
+    function toMatch(d, inclusive) {
+      var gs = o.hits(), p = here(), at = -1, i;
+      if (!gs.length) return false;
+      var r = p && document.createRange();
+      if (r) { r.setStart(node(p), p.i); r.collapse(true); }
+      for (i = 0; i < gs.length && r; i++) {
+        var c = r.comparePoint(gs[i][0].firstChild, 0);
+        if (d > 0 && (c > 0 || (inclusive && c === 0))) { at = i; break; }
+        if (d < 0 && (c < 0 || (inclusive && c === 0))) at = i;
+      }
+      if (at === -1) at = d > 0 ? 0 : gs.length - 1;
+      o.go(at, true);
+      list = null;
+      if (!rng) rng = document.createRange();
+      rng.setStart(gs[at][0].firstChild, 0);
+      rng.collapse(true);
+      goal = null;
+      redraw();
+      return true;
+    }
+
+    var MOVES = {
+      h: function (p) { return lr(p, -1); }, l: function (p) { return lr(p, 1); },
+      j: function (p) { return vert(p, 1); }, k: function (p) { return vert(p, -1); },
+      w: wordFwd, b: wordBack, e: wordEnd, 0: function (p) { return lineEdge(p, -1); }, '^': lineStart, $: lineEnd,
+      '}': nextBlock, '{': prevBlock, G: function () { return last(); }, gg: function () { return first(); }
+    };
+    function consume(e) { e.preventDefault(); e.stopImmediatePropagation(); }
+    window.addEventListener('keydown', function (e) {
+      var t = e.target, k = e.key;
+      if (!vimKeys() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229 || lead || leadBlocked() ||
+          editable(t) || !(t === document.body || t === document.documentElement || main.contains(t))) return;
+      if (/^(Shift|Control|Alt|Meta|CapsLock)$/.test(k)) return;
+      if (gPend) { gPend = false; if (k === 'g') k = 'gg'; else count = ''; }
+      if (/^[1-9]$/.test(k) || (k === '0' && count)) { consume(e); count += k; return; }
+      if (k === 'g') { consume(e); gPend = true; return; }
+      var given = +count, times = Math.min(given || 1, 999), q;
+      count = '';
+      if (k === 'n' || k === 'N') { consume(e); while (times--) toMatch(k === 'n' ? 1 : -1, false); return; }
+      var fn = MOVES[k], p = fn && here();
+      if (!p) return;
+      consume(e);
+      if (k === 'j' || k === 'k') { if (goal === null) goal = cx(rect(p)); }
+      /* a count before G or gg picks that block; before $, the end of a line further down */
+      if ((k === 'G' || k === 'gg') && given) for (p = first(); --times > 0 && !same(q = nextBlock(p), p); ) p = q;
+      else if (k === 'G' || k === 'gg') p = fn(p) || p;
+      else if (k === '$') { while (--times > 0) p = vert(p, 1); p = lineEnd(p); }
+      else for (; times-- && !same(q = fn(p) || p, p); ) p = q;
+      moveTo(p, k === 'j' || k === 'k');
+    }, true);
+    window.addEventListener('blur', function () { count = ''; gPend = false; });
+
+    /* A click in the text puts the cursor on the character under the pointer */
+    main.addEventListener('mouseup', function (e) {
+      if (!vimKeys() || e.button !== 0) return;
+      var sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
+      var n, i, cp;
+      if (document.caretPositionFromPoint) {
+        cp = document.caretPositionFromPoint(e.clientX, e.clientY);
+        if (cp) { n = cp.offsetNode; i = cp.offset; }
+      } else if (document.caretRangeFromPoint) {
+        cp = document.caretRangeFromPoint(e.clientX, e.clientY);
+        if (cp) { n = cp.startContainer; i = cp.startOffset; }
+      }
+      if (!n || n.nodeType !== 3 || texts().nodes.indexOf(n) === -1) return;
+      var s = n.nodeValue, p = { k: list.nodes.indexOf(n), i: start(s, Math.min(i, s.length - 1)) }, r, b;
+      if (p.i > 0 && (r = rect(b = { k: p.k, i: start(s, p.i - 1) })) && e.clientX >= r.left && e.clientX < r.right) p = b;
+      moveTo(p);
+    });
+
+    window.addEventListener('resize', function () { list = null; later(); });
+    document.addEventListener('scroll', function (e) { if (e.target !== document) later(); }, true);
+    if (window.ResizeObserver) new ResizeObserver(later).observe(main);
+
+    function sync() {
+      if (vimKeys() && !cur()) { texts(); var p = onScreen(); if (p) set(p); }
+      redraw();
+    }
+    function save() {
+      var p = cur();
+      if (!p) return null;
+      var r = document.createRange();
+      r.selectNodeContents(main);
+      r.setEnd(node(p), p.i);
+      return r.toString().length;
+    }
+    function restore(at) {
+      if (at === null || at === undefined) return;
+      list = null;
+      var w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT), n, prev = null;
+      while ((n = w.nextNode())) {
+        if (at < n.nodeValue.length) { rng.setStart(n, at); rng.collapse(true); redraw(); return; }
+        at -= n.nodeValue.length; prev = n;
+      }
+      if (prev) { rng.setStart(prev, prev.nodeValue.length); rng.collapse(true); }
+      redraw();
+    }
+    window.bnCursor = {
+      range: function () { var p = cur(); if (!p) return null; var r = document.createRange(); r.setStart(node(p), p.i); r.collapse(true); return r; },
+      place: function (n, i) {
+        if (!rng) rng = document.createRange();
+        rng.setStart(n, i); rng.collapse(true);
+        var p = cur();
+        if (p) moveTo(p);
+      }
+    };
+    return { save: save, restore: restore, toMatch: toMatch, scroll: scroll, sync: sync };
   }
 
   /* ================= Vim keys for review textareas (on by default) ================= */
@@ -2573,6 +3007,7 @@
       notesVim.reset();
       if (popVim) popVim.reset();
       qVims.forEach(function (v) { v.reset(); });
+      page.cursor.sync();
     }
     vimBox.addEventListener('change', function () { setVim(vimBox.checked); });
     vimTop.addEventListener('click', function () { setVim(!vimOn); });
@@ -2735,6 +3170,7 @@
     command({ id: 'restore', leader: 'u', name: 'Restore cleared round', when: function () { return !!prevArchive(); }, run: restorePrev });
     command({ id: 'vim', leader: 'v', name: 'Vim keys', help: 'Turn Vim keys in the text boxes on or off', run: function () { setVim(!vimOn); } });
     vimKeys = function () { return vimOn; };
+    page.cursor.sync();
     function showKeys() {
       if (modal) return null;
       var dl = el('dl', 'bn-keys');
@@ -2750,13 +3186,13 @@
       commands.forEach(function (c) {
         if (!c.keys.length) return;
         if (alt && c.order > alt.order) { row(alt.keys, alt.help); alt = null; }
-        var own = c.keyHelp || {}, keys = c.keys.filter(function (k) { return !own[k]; });
+        var own = c.keyHelp || {}, bare = bareKeys(c), keys = bare.filter(function (k) { return !own[k]; });
         if (c.row && rowDt[c.row]) rowDt[c.row].innerHTML += ' ' + keysHtml(keys);
         else if (keys.length) {
           var dt = row(keysHtml(keys), c.row || c.help || c.name);
           if (c.row) rowDt[c.row] = dt;
         }
-        c.keys.forEach(function (k) { if (own[k]) row(keysHtml([k]), own[k]); });
+        bare.forEach(function (k) { if (own[k]) row(keysHtml([k]), own[k]); });
       });
       var body = [dl, 'The single keys work while no text box has focus; Ctrl stands in for Cmd outside macOS. ' +
                       'Cmd K (or : with Vim keys) opens the command palette.'];
@@ -2764,9 +3200,19 @@
         /* Leader keys, in their own list so the rows above stay the commands' keys; a hint shows them after Space. */
         var ld = el('dl', 'bn-keys-lead');
         commands.forEach(function (c) { if (c.leader) row(leaderHtml(c.leader), c.help || c.name, ld); });
-        row(keysHtml(['Ctrl+d']), 'Scroll down half a page', ld);
-        row(keysHtml(['Ctrl+f']), 'Scroll down a page', ld);
         body.push('With Vim keys, Space and a key run a command while no text box has focus:', ld);
+        /* The page cursor's motions (setupCursor) */
+        var mv = el('dl', 'bn-keys-lead');
+        [['h l', 'Left or right a character'], ['j k', 'Down or up a line'],
+         ['w b e', 'Next word, back a word, end of the word'], ['0 ^ $', 'Start or end of the line'],
+         ['{ }', 'Previous or next paragraph, list item, heading or table row'], ['gg G', 'Top or bottom of the page'],
+         ['n N', 'Next or previous search match from the cursor']].forEach(function (m) {
+          row(m[0].split(' ').map(function (k) { return '<kbd>' + k + '</kbd>'; }).join(' '), m[1], mv);
+        });
+        row(keysHtml(['Ctrl+d']), 'Down half a page', mv);
+        row(keysHtml(['Ctrl+u']), 'Up half a page', mv);
+        row(keysHtml(['Ctrl+f']), 'Down a page', mv);
+        body.push('A cursor sits in the text; a click puts it there, a number first repeats a key (3 j), and these keys move it:', mv);
       }
       return dialog({
         title: 'Keyboard shortcuts', cls: 'bn-dialog-keys', toggleKey: '?',
@@ -3246,7 +3692,10 @@
       if (k === 'Escape' && !editable(e.target)) {
         closePop(); addBtn.hidden = true;
         if (drawer.classList.contains('open')) openDrawer(false);
-      } else if (k === 'Escape' && e.target === notesTa) openDrawer(false);
+      } else if (k === 'Escape' && e.target === notesTa) {
+        if (vimOn) notesTa.blur(); /* back to the page, where the cursor waits */
+        openDrawer(false);
+      }
     });
 
     /* The recommended option: its first "(recommended)", the change view's deleted words aside, goes into a marker in
