@@ -1,5 +1,13 @@
 # Decision log
 
+## 2026-12-04 - The page bar's status button opens the status choices; tags and projects sit behind its last item and in the More menu
+Why: Sylvain changes a page's status about nine times in ten and its tags or projects rarely, but the status button opened the whole Status and tags dialog.
+Rule: a click on the status button drops a menu under it, drawn like the page's More menu: the settable statuses other than the current one (Open, Done, Archived), each with its dot, then a separator and Tags and projects…, which opens the Status and tags dialog; choosing a status sets it at once (PATCH api/items/<id>, as the dialog does), so the list and the bar follow.
+Rule: the menu works from the keyboard as the More menu does (arrows, Home, End, Enter, Esc back to the button, Tab and a click outside close it), and Esc in it does not hide the bar.
+Rule: the app also adds Tags and projects… to the page's More menu.
+Source: chat with Sylvain, 2026-12-04.
+Status: accepted
+
 ## 2026-12-03 - A question card keeps its bold line to one sentence and puts the evidence in div.q-detail under it
 Why: long questions were hard to read, because the whole question, counts and file names included, sat in the bold `p.q-text`.
 Rule: an optional `div.q-detail` right after `p.q-text` holds ordinary page markup (paragraphs, line breaks, lists, inline code, links) in regular weight, the body font, the muted colour and 0.9rem, close to the question above and the options below, in both themes, with no coloured stripe on one side.

@@ -6,16 +6,24 @@ Pages are built in a temporary folder, link template/report.css and report.js by
 
 from __future__ import annotations
 
+import json
+import os
 import tempfile
+import threading
 import unittest
+import urllib.request
 from pathlib import Path
+from unittest import mock
 
-from tidemark import TEMPLATE_DIR
+from tidemark import TEMPLATE_DIR, config
+from tidemark.server import app
 
 try:
-    from playwright.sync_api import Error as PlaywrightError, sync_playwright
+    from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 except ImportError:  # the dev dependencies are not installed
     sync_playwright = None
+
+UI_DIST = app.UI
 
 HEAD = (f'<link rel="stylesheet" href="{(TEMPLATE_DIR / "report.css").as_uri()}">'
         f'<script src="{(TEMPLATE_DIR / "report.js").as_uri()}"></script>')
@@ -1276,6 +1284,102 @@ class FigureLightbox(Browser):
         l2, t2, _ = self.page.evaluate(box)
         self.assertEqual((round(l2 - l1), round(t2 - t1)), (-100, -50))
         self.assertTrue(self.page.is_visible("#bn-lightbox"), "the click that ends a drag does not close the lightbox")
+
+
+class AppStatusMenu(Browser):
+    """The status button the app puts into a page's bar, in the built app (apps/ui/dist) served by `tidemark serve`
+    against a temporary roots and lessons folder."""
+
+    def setUp(self):
+        if not (UI_DIST / "index.html").exists():
+            self.skipTest("the app is not built (cd apps/ui && pnpm build)")
+        super().setUp()
+        docs = self.dir / "docs"
+        docs.mkdir()
+        (docs / "page.html").write_text(
+            '<!DOCTYPE html><html lang="en" data-doc-id="status-menu"><head><meta charset="utf-8"><title>Status</title>'
+            '<link rel="stylesheet" href="/_template/report.css"><script src="/_template/report.js"></script>'
+            '</head><body><main><h1>Status</h1><p>Text.</p></main></body></html>')
+        self.lessons = self.dir / "lessons"
+        self._env = mock.patch.dict(os.environ, {"HOME": str(self.dir)})
+        self._env.start()
+        self._quiet = mock.patch.object(app.Handler, "log_message", lambda *a: None)
+        self._quiet.start()
+        cfg = config.Config(path=self.dir / "config.toml", exists=False, roots={"documents": docs}, lessons_dir=self.lessons)
+        self.srv, _ = app.build(cfg, "127.0.0.1", 0)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.base = "http://127.0.0.1:%d" % self.srv.server_address[1]
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self._quiet.stop()
+        self._env.stop()
+        super().tearDown()
+
+    def open_app(self):
+        self.page.goto(self.base + "/#/r/documents%2Fpage.html")
+        self.frame = self.page.frame_locator("iframe")
+        self.status = self.frame.locator(".bn-app-status")
+        self.status.wait_for()
+
+    def items(self) -> list[str]:
+        return [t.strip() for t in self.frame.get_by_role("menu", name="Status").get_by_role("menuitem").all_inner_texts()]
+
+    def stored(self) -> str:
+        """The status the server now gives the page (GET /api/items)."""
+        with urllib.request.urlopen(self.base + "/api/items") as r:
+            items = json.loads(r.read())["items"]
+        return next(i["status"] for i in items if i["url"] == "/documents/page.html")
+
+    def test_status_button_offers_the_other_statuses_and_sets_one(self):
+        self.open_app()
+        self.assertEqual(self.status.get_attribute("aria-haspopup"), "menu")
+        self.status.click()
+        self.assertEqual(self.status.get_attribute("aria-expanded"), "true")
+        self.assertEqual(self.items(), ["Done", "Archived", "Tags and projects…"])
+        self.assertFalse(self.page.get_by_role("dialog").is_visible(), "a click on the status opens no dialog")
+        with self.page.expect_request(lambda r: r.method == "PATCH" and "/api/items/" in r.url):
+            self.frame.get_by_role("menuitem", name="Archived").click()
+        expect(self.status).to_have_attribute("aria-label", "Status: Archived")
+        self.assertEqual(self.stored(), "archived")
+        self.assertFalse(self.frame.get_by_role("menu", name="Status").is_visible(), "choosing closes the menu")
+        self.status.click()
+        self.assertEqual(self.items(), ["Open", "Done", "Tags and projects…"])
+
+    def test_tags_and_projects_open_the_dialog(self):
+        self.open_app()
+        self.status.click()
+        self.frame.get_by_role("menuitem", name="Tags and projects…").click()
+        expect(self.page.get_by_role("dialog", name="Status and tags")).to_be_visible()
+        self.page.keyboard.press("Escape")
+        expect(self.page.get_by_role("dialog")).to_have_count(0)
+        self.frame.locator("#bn-more").click()
+        self.frame.locator("#bn-menu").get_by_role("menuitem", name="Tags and projects…").click()
+        expect(self.page.get_by_role("dialog", name="Status and tags")).to_be_visible()
+
+    def test_status_menu_works_from_the_keyboard(self):
+        self.open_app()
+        focused = "() => document.querySelector('iframe').contentDocument.activeElement?.textContent.trim()"
+        self.status.focus()
+        self.page.keyboard.press("ArrowDown")
+        self.assertEqual(self.page.evaluate(focused), "Done")
+        self.page.keyboard.press("ArrowUp")
+        self.assertEqual(self.page.evaluate(focused), "Tags and projects…", "up from the first item wraps to the last")
+        self.page.keyboard.press("Escape")
+        self.assertEqual(self.status.get_attribute("aria-expanded"), "false")
+        self.assertEqual(self.page.evaluate(focused), "Open", "Esc gives the focus back to the button")
+        self.assertFalse(self.page.evaluate("document.querySelector('iframe').contentDocument.documentElement"
+                                            ".classList.contains('tl-focus')"), "Esc in the menu leaves the bar shown")
+        self.page.keyboard.press("Enter")
+        expect(self.frame.get_by_role("menu", name="Status")).to_be_visible()
+        self.frame.locator("main p").click()
+        expect(self.frame.get_by_role("menu", name="Status")).to_be_hidden()
+        self.status.focus()
+        self.page.keyboard.press("ArrowDown")
+        self.page.keyboard.press("Enter")
+        expect(self.status).to_have_attribute("aria-label", "Status: Done")
+        self.assertEqual(self.page.evaluate(focused), "Done", "the focus stays on the status button")
 
 
 if __name__ == "__main__":

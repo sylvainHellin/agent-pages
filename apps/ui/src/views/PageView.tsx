@@ -2,7 +2,8 @@
    The app puts Back and the page's status into the page's own top bar (same origin), and its own items into that
    bar's More menu (text size, Hide the bar, Earlier and Later lesson on a lesson, Copy link, Download for offline,
    Open the page alone), so one bar carries the title; a page without that bar (no report.js) gets the app's bar.
-   The status button opens the details dialog (status, tags, projects; PATCH api/items/<id>).
+   The status button opens a menu of the other statuses (PATCH api/items/<id>) and Tags and projects…, which opens
+   the details dialog (status, tags, projects), as does the same item in the More menu.
    The page syncs its own comments between devices (review-sync.js, which the server puts into its head).
    What the app adds inside the page (reader.css, text size, pinch, tap to hide the bar) is src/lib/reader-page.ts.
    Hide the bar (the menu item, Esc, a tap on the text with a touch screen) slides the page's bar away.
@@ -11,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRightIcon, ChevronLeftIcon, CloudDownloadIcon, LinkIcon, MoreHorizontalIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { rootUrl, STATUSES, type Item, type Status } from '@/lib/api'
+import { rootUrl, SETTABLE, STATUSES, type Item, type Status } from '@/lib/api'
 import { copyText, useIsDesktop } from '@/lib/hooks'
 import { prefetchPages } from '@/lib/offline'
 import { applyScale, dressPage, SCALE_MAX, SCALE_MIN, SCALE_STEP, setPageFocus, topAnchor, useTextScale, type PageHooks } from '@/lib/reader-page'
@@ -34,6 +35,7 @@ const ICON = {
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   earlier: '<path d="m15 18-6-6 6-6"/>',
   later: '<path d="m9 18 6-6-6-6"/>',
+  tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
 }
 
 /** Save one page for offline reading, with a toast saying what it cost. */
@@ -63,7 +65,11 @@ const BAR_CSS = `
 .bn-app-sep { flex: none; width: 1px; height: 1.25rem; margin: 0 .15rem; background: var(--line); }
 a.bn-btn { text-decoration: none; }
 .bn-app-status { gap: .4rem; font-size: .8rem; }
-.bn-app-status .bn-app-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; box-sizing: border-box; }
+.bn-app-status[aria-expanded="true"] { background: var(--surface-2); border-color: var(--line); }
+.bn-app-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; box-sizing: border-box; }
+.bn-app-st-wrap { position: relative; flex: none; display: inline-flex; }
+.bn-menu.bn-app-st-menu { min-width: 12.5rem; }
+.bn-app-st-menu .bn-app-dot { margin: 0 4.5px; } /* as wide as an item's 16px icon */
 @media (max-width: 720px) { .bn-app-back { margin-left: -.35rem; } .bn-app-sep { display: none; } }
 @media (max-width: 720px) { .bn-bar-in > .bn-app-alone, .bn-bar-in > .bn-app-download { display: none; } }
 .bn-app-ts { display: flex; align-items: center; gap: .15rem; padding: .2rem .35rem .2rem .7rem; font-size: .84rem; }
@@ -80,6 +86,7 @@ interface BarActions {
   alone: string
   path?: string
   status?: Status
+  setStatus?: (s: Status) => void
   details?: () => void
   download?: () => void
   copy?: () => void
@@ -99,11 +106,96 @@ function showScale(d: Document, s: number) {
   if (more) more.disabled = s >= SCALE_MAX - 0.001
 }
 
+/** The status button and its menu, drawn as the page's More menu (.bn-menu, .bn-mi): the settable statuses other than
+    the current one, each with its dot, then Tags and projects…, which opens the details dialog. Arrows, Home and End
+    move, Esc gives the focus back to the button, Tab and a click outside close; choosing closes the menu first and
+    leaves the focus on the button, which the bar mounted for the new status takes over. */
+function mountStatus(d: Document, cur: Status, set: (s: Status) => void, details: () => void, put: (n: Element) => void, focused: boolean) {
+  const wrap = d.createElement('span')
+  wrap.className = 'bn-app-st-wrap'
+  wrap.setAttribute('data-app-ui', '')
+  const st = d.createElement('button')
+  st.type = 'button'
+  st.className = 'bn-btn bn-app-status'
+  st.setAttribute('aria-label', `Status: ${STATUS_LABEL[cur]}`)
+  st.setAttribute('aria-haspopup', 'menu')
+  st.setAttribute('aria-expanded', 'false')
+  st.setAttribute('aria-controls', 'bn-app-st-menu')
+  st.title = 'Status, tags and projects'
+  st.innerHTML = `<span class="bn-app-dot" style="${DOT[cur]}"></span><span class="lbl">${STATUS_LABEL[cur]}</span>`
+  const menu = d.createElement('div')
+  menu.className = 'bn-menu bn-app-st-menu'
+  menu.id = 'bn-app-st-menu'
+  menu.setAttribute('role', 'menu')
+  menu.setAttribute('aria-label', 'Status')
+  menu.hidden = true
+  const mi = (html: string, run: () => void) => {
+    const b = d.createElement('button')
+    b.type = 'button'
+    b.className = 'bn-mi'
+    b.setAttribute('role', 'menuitem')
+    b.innerHTML = html
+    b.addEventListener('click', () => {
+      open(false)
+      st.focus({ preventScroll: true })
+      run()
+    })
+    menu.appendChild(b)
+  }
+  for (const s of SETTABLE.filter((s) => s !== cur)) mi(`<span class="bn-app-dot" style="${DOT[s]}"></span><span class="t">${STATUS_LABEL[s]}</span>`, () => set(s))
+  menu.insertAdjacentHTML('beforeend', '<div class="bn-menu-sep" role="separator"></div>')
+  mi(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON.tag}</svg><span class="t">Tags and projects…</span>`, details)
+  const items = () => [...menu.querySelectorAll<HTMLElement>('.bn-mi')]
+  function open(on: boolean, focusAt?: number) {
+    menu.hidden = !on
+    st.setAttribute('aria-expanded', String(on))
+    const its = items()
+    if (on && focusAt != null) its[focusAt < 0 ? its.length - 1 : 0].focus({ preventScroll: true })
+  }
+  st.addEventListener('click', () => open(!!menu.hidden))
+  st.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      open(true, e.key === 'ArrowUp' ? -1 : 0)
+    } else if (e.key === 'Escape' && !menu.hidden) {
+      e.preventDefault()
+      e.stopPropagation()
+      open(false)
+    }
+  })
+  menu.addEventListener('keydown', (e) => {
+    const its = items()
+    const i = its.indexOf(d.activeElement as HTMLElement)
+    const k = e.key
+    if (k === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      open(false)
+      st.focus({ preventScroll: true })
+    } else if (k === 'Tab') open(false)
+    else if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Home' || k === 'End') {
+      e.preventDefault()
+      e.stopPropagation()
+      const j = k === 'Home' ? 0 : k === 'End' || (i === -1 && k === 'ArrowUp') ? its.length - 1 : (i + (k === 'ArrowDown' ? 1 : -1) + its.length) % its.length
+      its[j].focus({ preventScroll: true })
+    }
+  })
+  const outside = (e: MouseEvent) => {
+    if (!wrap.isConnected) return d.removeEventListener('click', outside)
+    if (!menu.hidden && !wrap.contains(e.target as Node)) open(false)
+  }
+  d.addEventListener('click', outside)
+  wrap.append(st, menu)
+  put(wrap)
+  if (focused) st.focus({ preventScroll: true })
+}
+
 /** Back and the status button in the page's own top bar, the app's items in its More menu (Download for offline and
     Open alone in the bar on a page whose report.js has no menu); false when the page has no such bar. */
 function mountBar(d: Document, a: BarActions): boolean {
   const bar = d.querySelector('.bn-bar-in')
   if (!bar) return false
+  const stFocused = !!d.activeElement?.closest('.bn-app-st-wrap') // the remounted status button keeps the focus
   bar.querySelectorAll('[data-app-ui]').forEach((n) => n.remove())
   if (!d.getElementById('bn-app-css')) {
     const s = d.createElement('style')
@@ -138,12 +230,7 @@ function mountBar(d: Document, a: BarActions): boolean {
   sep.className = 'bn-app-sep'
   sep.setAttribute('data-app-ui', '')
   put(sep)
-  if (a.details && a.status && STATUSES.includes(a.status)) {
-    const st = btn('button', 'bn-app-status', `Status: ${STATUS_LABEL[a.status]}`, '', 'Status, tags and projects')
-    st.innerHTML = `<span class="bn-app-dot" style="${DOT[a.status]}"></span><span class="lbl">${STATUS_LABEL[a.status]}</span>`
-    st.addEventListener('click', a.details)
-    put(st)
-  }
+  if (a.details && a.setStatus && a.status && STATUSES.includes(a.status)) mountStatus(d, a.status, a.setStatus, a.details, put, stFocused)
   const menu = d.getElementById('bn-menu-app')
   const item = (tag: 'a' | 'button', cls: string, label: string, icon: string, title?: string) => {
     if (!menu) return btn(tag, cls, label, icon, title)
@@ -157,6 +244,11 @@ function mountBar(d: Document, a: BarActions): boolean {
     return b
   }
   const add = (n: Element) => (menu ? menu.appendChild(n) : bar.appendChild(n))
+  if (menu && a.details) {
+    const tp = item('button', 'bn-app-tags', 'Tags and projects…', ICON.tag)
+    tp.addEventListener('click', a.details)
+    add(tp)
+  }
   if (menu && a.scale) {
     const set = a.scale
     const row = d.createElement('div')
@@ -272,6 +364,7 @@ export function PageView({ url, backHash }: { url: string; backHash: string }) {
   const desk = useIsDesktop()
   const pages = useStore((s) => s.pages)
   const page = pages.find((p) => p.url === url)
+  const patchItem = useStore((s) => s.patchItem)
   const src = rootUrl(url.replace(/^\//, ''))
   const frameRef = useRef<HTMLIFrameElement>(null)
   const [ready, setReady] = useState(false)
@@ -390,6 +483,7 @@ export function PageView({ url, backHash }: { url: string; backHash: string }) {
     alone: src,
     path: page?.path,
     status: page?.status,
+    setStatus: page ? (s) => void patchItem(page.id, { status: s }).catch(() => {}) : undefined,
     details: page ? () => setDetails(true) : undefined,
     download: () => downloadForOffline(url),
     copy,
