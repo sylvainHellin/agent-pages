@@ -10,6 +10,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 from pathlib import Path
@@ -2017,6 +2018,39 @@ class PasteImage(Browser):
         self.page.reload()
         self.page.wait_for_selector(".bn-bar")
         self.assertEqual(self.page.evaluate("bn.review.notes()"), "Overall fine.\n")
+
+    def server_notes(self, want: str) -> str:
+        """The general notes the server holds, once they equal want or after five seconds."""
+        deadline, notes = time.time() + 5, None
+        while time.time() < deadline:
+            for f in self.dir.glob("lessons/_data/review/pages/*.json"):
+                notes = json.loads(f.read_text()).get("data", {}).get("notes")
+            if notes == want:
+                break
+            time.sleep(0.1)
+        return notes
+
+    def test_restore_during_an_upload_drops_the_image(self):
+        """Restore rewrites the notes while an image uploads: the notes keep exactly the restored text."""
+        self.page.goto(self.serve())
+        self.page.wait_for_selector(".bn-bar")
+        self.page.evaluate(HOLD)
+        self.page.evaluate("bn.review.open(true)")
+        self.page.evaluate("bn.review.setNotes('abc def')")
+        self.page.focus("#bn-notes")
+        self.page.evaluate("document.querySelector('#bn-notes').setSelectionRange(4, 7)")
+        self.page.evaluate(CLIP, ["#bn-notes", "paste", "one"])
+        self.page.evaluate("localStorage.setItem('anno:paste-image:prev', JSON.stringify({at: 1, comments: [], answers: {}, notes: 'Prior round notes'}))")
+        self.page.evaluate("bn.review.restore()")
+        want = "Prior round notes\n\nabc def"
+        with self.page.expect_response(lambda r: "/api/assets" in r.url):
+            self.page.evaluate("release()")
+        self.page.wait_for_timeout(300)  # the answer is read and would land
+        self.assertEqual(self.page.input_value("#bn-notes"), want)
+        self.assertEqual(self.page.evaluate("bn.review.notes()"), want)
+        self.assertFalse(self.page.evaluate("document.querySelector('#bn-notes').readOnly"))
+        self.assertIsNone(self.page.get_attribute("#bn-notes", "aria-busy"))
+        self.assertEqual(self.server_notes(want), want)
 
     def test_failed_upload_leaves_the_text_as_it_was(self):
         """A failed upload unlocks the box with its text and selection untouched, also when Save waited for it."""

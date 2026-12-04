@@ -220,6 +220,7 @@ An image pasted (Cmd+V or Ctrl+V) or dropped into the comment box or the general
 The box gets `![image](<absolute path on the server>)` at the cursor and a thumbnail strip under it, so the comment or note keeps the image across reloads and devices, and the export (and Send to agent) gives an agent a path it can open.
 While the image uploads, the box is read-only and dimmed; the path then replaces what was selected at paste time (in Vim normal mode it goes after the character under the cursor), and one Ctrl+Z takes it out again.
 A failed upload leaves the text as it was and says why.
+Restore or Clear all during an upload unlocks the general notes and leaves the image out of them; the file stays on the server.
 Saving a comment during an upload turns Save into "Uploading…" and saves once the path is in; Cancel drops the image.
 On a page opened from disk there is no server to keep the image, so a pasted image only shows a notice; pasting text works as before everywhere.
 

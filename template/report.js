@@ -2293,6 +2293,7 @@
       /* Puts the image at its spot; the reader's selection and the other uploads' spots move with the edit. */
       function land(spot, path) {
         var i = spots.indexOf(spot);
+        if (i < 0) return; // set() rewrote the box meanwhile (Restore, Clear all): the image is dropped
         spots.splice(i, 1);
         if (!ta.isConnected) return; // the box closed (Cancel): the image is dropped
         if (path) {
@@ -2301,10 +2302,15 @@
             + (/^\n/.test(v.slice(e)) ? '' : '\n');
           var a = ta.selectionStart, b = ta.selectionEnd, d = text.length - (e - s), done = false;
           var moved = function (p) { return p < s ? p : p >= e ? p + d : s + text.length; };
-          ta.readOnly = false; // execCommand edits only a writable box
+          var was = document.activeElement;
+          ta.readOnly = false; // execCommand edits only a writable, focused box
+          if (was !== ta) ta.focus({ preventScroll: true }); // the reader is elsewhere: focus it for the edit only
           if (document.activeElement === ta) {
             ta.setSelectionRange(s, e);
             try { done = document.execCommand('insertText', false, text); } catch (x) { done = false; }
+          }
+          if (was !== ta && document.activeElement === ta) {
+            if (was && was !== document.body) was.focus({ preventScroll: true }); else ta.blur();
           }
           if (!done) {
             ta.value = v.slice(0, s) + text + v.slice(e);
@@ -2351,10 +2357,16 @@
       }
       ta.addEventListener('paste', function (e) { take(e, e.clipboardData); });
       ta.addEventListener('drop', function (e) { take(e, e.dataTransfer); });
+      ta.addEventListener('dragover', function (e) { // a locked box takes a dropped file only when told so
+        if (ta.readOnly && e.dataTransfer && [].indexOf.call(e.dataTransfer.types, 'Files') !== -1) e.preventDefault();
+      });
       ta.addEventListener('input', show);
       show();
       return {
         strip: strip, show: show,
+        /* Code that rewrites the box (Restore, Clear all, setNotes) goes through here: pending uploads keep their
+           stored image but no longer touch the box, which unlocks. */
+        set: function (v) { spots = []; lock(); ta.value = v; },
         pending: function () { return spots.length; },
         whenDone: function (cb) { if (spots.length) waiting.push(cb); else cb(); }
       };
@@ -2773,7 +2785,7 @@
     }
     function clearAll(items) {
       store = []; answers = {}; notes = '';
-      notesTa.value = '';
+      notesShots.set('');
       fitNotes();
       put(KEY, null); put(AKEY, null); put(NKEY, null); put(PKEY, null);
       round = { rev: rev }; put(RKEY, round);
@@ -2799,7 +2811,7 @@
       (p.comments || []).forEach(function (c) { if (!byId(c.id)) store.push(c); });
       Object.keys(p.answers || {}).forEach(function (id) { if (!hasContent(answers[id])) answers[id] = p.answers[id]; });
       if (p.notes) notes = p.notes + (notes.trim() ? '\n\n' + notes : '');
-      notesTa.value = notes;
+      notesShots.set(notes);
       fitNotes();
       save(); saveAnswers(); put(NKEY, notes.trim() ? notes : null); put(PKEY, null);
       questions.forEach(function (q) { q.load(); });
@@ -3728,7 +3740,7 @@
       rev: function () { return rev; },
       round: function () { return JSON.parse(JSON.stringify(round)); },
       restore: restorePrev,
-      setNotes: function (s) { notesTa.value = s; notesTa.dispatchEvent(new Event('input')); },
+      setNotes: function (s) { notesShots.set(s); notesTa.dispatchEvent(new Event('input')); },
       notesBox: function () { return notesTa; },
       addForRange: function (range, body) { return addComment(contextOf(range), body); },
       addForElement: function (t, body) { return addComment(elementContext(t), body); },
