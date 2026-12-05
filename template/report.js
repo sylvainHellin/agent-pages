@@ -456,12 +456,13 @@
     return !vimKeys() || !!modal || !!pal || !!(lb && !lb.hidden) ||
       [].some.call(document.querySelectorAll('[role=menu]'), function (m) { return m.getClientRects().length > 0; });
   }
-  /* So do they in a text box, while an input method composes and on a control Space presses (a button, a menu item). */
+  /* So do they in a text box, while an input method composes and on a control Space presses (a button, a menu item,
+     a question card's option text, which Space chooses). */
   function leadOff(e) {
     var t = e.target;
     return leadBlocked() || e.isComposing || e.keyCode === 229 || editable(t) ||
       !!(t && t.closest && t.closest('button, summary, select, [role=button], [role^=menuitem], [role=option], ' +
-                                      '[role=checkbox], [role=radio], [role=switch], [role=tab]'));
+                                      '[role=checkbox], [role=radio], [role=switch], [role=tab], .question .q-opt-text'));
   }
   /* The code of the key that ended a sequence: its auto-repeats go nowhere until its keyup, so a held ] that cancels
      does not then step to the next change. html carries it as data-bn-held, so a host page's Esc skips them too. */
@@ -1756,7 +1757,7 @@
     var cursor = pageCursor = setupCursor(main, { skip: SKIP, barH: barH, go: go, hits: function () { return groups; } });
     spy();
     changes.place();
-    return { barH: barH, search: api, reveal: reveal, changes: changes, cursor: cursor,
+    return { barH: barH, search: api, reveal: reveal, changes: changes, cursor: cursor, heads: heads, folds: folds, fold: foldApi,
              outline: function () { return links.map(function (a) { return a.firstChild.textContent; }); } };
   }
 
@@ -2149,8 +2150,10 @@
     function consume(e) { e.preventDefault(); e.stopImmediatePropagation(); }
     window.addEventListener('keydown', function (e) {
       var t = e.target, k = e.key;
+      /* a focused control of a question card has its own keys (j k gc there move between its options) */
       if (!vimKeys() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229 || lead || leadBlocked() ||
-          editable(t) || !(t === document.body || t === document.documentElement || main.contains(t))) return;
+          editable(t) || !(t === document.body || t === document.documentElement || main.contains(t)) ||
+          t.closest('.question')) return;
       if (/^(Shift|Control|Alt|Meta|CapsLock)$/.test(k)) return;
       if (pend) {
         var two = seq(pend + k);
@@ -3274,11 +3277,14 @@
     }
     function toPassage(d) {
       var m = passage(d);
-      if (!m) return;
+      if (m) bring(m, firstText(m));
+    }
+    /* Opens the details and folded sections that hide m and puts the cursor at the start of n */
+    function bring(m, n) {
       var det = m.closest('details');
       while (det) { det.open = true; det = det.parentNode.closest ? det.parentNode.closest('details') : null; }
       page.reveal(m);
-      page.cursor.place(firstText(m), 0);
+      page.cursor.place(n, 0);
     }
     function openUnder() {
       var t = under('mark.anno, a[href], figure.fig');
@@ -3326,6 +3332,79 @@
               run: function () { deleteComment(onComment()); } });
     command({ id: 'comment.undo', vim: true, name: 'Undo the delete', keys: ['u'], order: 128,
               help: 'Bring back the last deleted comment', when: function () { return normal() && !!undone; }, run: undoDelete });
+    /* Sections: [[ ]] go to the outline heading before or after the cursor, a folded one too but none its fold hides;
+       za folds the cursor's innermost section as its chevron does, zM and zR fold or open them all. A fold that hides
+       the cursor takes it to the heading of the outermost folded section that holds it. */
+    /* Of the elements els, in page order, the first that starts after the cursor (d 1) or the last before it that
+       does not hold it (d -1) */
+    function nearest(els, d) {
+      var r = page.cursor.range(), hit = null;
+      if (!r) return null;
+      els.some(function (h) {
+        if (h.contains(r.startContainer)) return false;
+        var after = r.comparePoint(h, 0) > 0;
+        if (!after && d < 0) hit = h;
+        if (after && d > 0) { hit = h; return true; }
+        return after;
+      });
+      return hit;
+    }
+    function heading(d) { return nearest(page.heads.filter(function (h) { return h.getClientRects().length > 0; }), d); }
+    function holds(f, n) { return f.items.some(function (it) { return it.contains(n); }); }
+    function foldHere() {
+      var r = page.cursor.range(), hit = null;
+      if (r) page.folds.forEach(function (f) { if (f.h.contains(r.startContainer) || holds(f, r.startContainer)) hit = f; });
+      return hit;
+    }
+    function folding(act) {
+      return function () {
+        var r = page.cursor.range(), n = r && r.startContainer;
+        act();
+        var f = n && page.folds.filter(function (g) { return g.shut && holds(g, n); })[0];
+        if (f) page.cursor.place(f.h, 0);
+      };
+    }
+    command({ id: 'section.next', vim: true, name: 'Next section', keys: [']]'], order: 129, row: 'Next or previous section',
+              when: function () { return normal() && !!heading(1); }, run: function () { page.cursor.place(heading(1), 0); } });
+    command({ id: 'section.prev', vim: true, name: 'Previous section', keys: ['[['], order: 130, row: 'Next or previous section',
+              when: function () { return normal() && !!heading(-1); }, run: function () { page.cursor.place(heading(-1), 0); } });
+    command({ id: 'fold.toggle', vim: true, name: 'Fold or open the section', keys: ['za'], order: 131,
+              help: 'Collapse or expand the section the cursor is in, as its chevron does',
+              when: function () { return normal() && !!foldHere(); }, run: folding(function () { foldHere().b.click(); }) });
+    command({ id: 'fold.all', vim: true, name: 'Fold every section', keys: ['zM'], order: 132, row: 'Collapse or expand every section',
+              when: function () { return normal() && page.folds.length > 0; }, run: folding(page.fold.collapseAll) });
+    command({ id: 'unfold.all', vim: true, name: 'Open every section', keys: ['zR'], order: 133, row: 'Collapse or expand every section',
+              when: function () { return normal() && page.folds.length > 0; }, run: page.fold.expandAll });
+    /* Question cards: [q ]q go to the card before or after the cursor, i or Enter on one focuses its first option
+       or its answer box. A focused option (its radio or checkbox, its text, its Comment button) then has the keys
+       below, read by the card's keydown (Questions); Esc gives the keys back to the page cursor, on the card. */
+    function card(d) { return nearest(questions.map(function (q) { return q.box; }), d); }
+    function toCard(d) { var b = card(d); if (b) bring(b, firstText(b.querySelector('.q-text') || b)); }
+    function cardUnder() { var b = under('.question'); return questions.filter(function (q) { return q.box === b; })[0]; }
+    function onCard() {
+      var lb = $('bn-lightbox');
+      return vimKeys() && !modal && !picking && !pop && (!lb || lb.hidden) && !!cardOf(document.activeElement);
+    }
+    function cardRun(k) { return function () { var a = document.activeElement; cardOf(a).key(a, k); }; }
+    command({ id: 'question.next', vim: true, name: 'Next question', keys: [']q'], order: 134, row: 'Next or previous question card',
+              when: function () { return normal() && !!card(1); }, run: function () { toCard(1); } });
+    command({ id: 'question.prev', vim: true, name: 'Previous question', keys: ['[q'], order: 135, row: 'Next or previous question card',
+              when: function () { return normal() && !!card(-1); }, run: function () { toCard(-1); } });
+    command({ id: 'question.enter', vim: true, name: 'Answer the question', keys: ['i', 'Enter'], order: 136,
+              help: 'On a question card: focus its first option or its answer box',
+              when: function () { return normal() && !!cardUnder(); }, run: function () { cardUnder().enter(); } });
+    command({ id: 'question.down', vim: true, local: true, name: 'Next option', keys: ['j'], order: 137,
+              row: 'In a card: next or previous option', when: onCard, run: cardRun('j') });
+    command({ id: 'question.up', vim: true, local: true, name: 'Previous option', keys: ['k'], order: 138,
+              row: 'In a card: next or previous option', when: onCard, run: cardRun('k') });
+    command({ id: 'question.choose', vim: true, local: true, name: 'Choose the option', keys: ['Space'], order: 139,
+              help: 'In a card: choose the option (a checkbox toggles)', when: onCard, run: cardRun('Space') });
+    command({ id: 'question.edit', vim: true, local: true, name: 'Edit the option', keys: ['i'], order: 140,
+              help: 'In a card: edit the text of the option, or type your own in Other', when: onCard, run: cardRun('i') });
+    command({ id: 'question.comment', vim: true, local: true, name: 'Comment on the option', keys: ['gc'], order: 141,
+              help: 'In a card: open the comment on the option', when: onCard, run: cardRun('gc') });
+    command({ id: 'question.leave', vim: true, local: true, name: 'Leave the card', keys: ['Esc'], order: 142,
+              help: 'In a card: give the keys back to the page cursor', when: onCard, run: cardRun('Escape') });
     vimKeys = function () { return vimOn; };
     page.cursor.sync();
     function showKeys() {
@@ -3970,6 +4049,22 @@
 
     /* ---------- Questions: div.question[data-id][data-type=single|multi|text] with .q-text and a <ul> of options ---------- */
     var OTHER = '\u0000other'; // Other's key among the option rows; its comment is saved as the answer's otherNote
+    /* The card whose option has the focus t, with Vim keys; its keys (question.down and the rest) act there, g then c
+       being one key. */
+    function cardOf(t) {
+      var b = t && t.closest && t.closest('.question'), q = b && questions.filter(function (x) { return x.box === b; })[0];
+      return vimKeys() && q && q.rowOf(t) ? q : null;
+    }
+    var cardG = false;
+    main.addEventListener('keydown', function (e) {
+      var t = e.target, g = cardG, q = !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && cardOf(t);
+      cardG = false;
+      if (!q) return;
+      var k = e.key === ' ' ? 'Space' : g && e.key === 'c' ? 'gc' : e.key;
+      if (k === 'g') cardG = true;
+      else if (!q.key(t, k)) return;
+      e.preventDefault(); e.stopPropagation();
+    });
     [].slice.call(main.querySelectorAll('.question')).forEach(function (box, qi) {
       var type = box.getAttribute('data-type') || 'single';
       if (type !== 'multi' && type !== 'text') type = 'single';
@@ -4462,6 +4557,26 @@
         showOther();
       });
       [ta, otherBox].forEach(function (t) { if (t) t.addEventListener('input', storeOne); });
+      /* Vim keys on the card (question.enter and the in-card commands): the row of a focused radio or checkbox, option
+         text or Comment button; enter focuses the first option or the answer box; key acts on the row of t and says
+         whether it did. */
+      q.rowOf = function (t) {
+        for (var v in rows) if (t === rows[v].inp || t === rows[v].span || t === rows[v].btn) return rows[v];
+        return null;
+      };
+      q.enter = function () { (ta || box.querySelector('input[name="bnq-' + CSS.escape(id) + '"]')).focus(); };
+      q.key = function (t, k) {
+        var r = q.rowOf(t), all = [].filter.call(box.querySelectorAll('input'), function (i) { return i.name === 'bnq-' + id; });
+        var to = all[all.indexOf(r.inp) + (k === 'j' ? 1 : -1)];
+        if (k === 'j' || k === 'k') { if (to) to.focus(); }
+        else if (k === 'Space') r.inp.click();
+        else if (k === 'i' && r.span) { editBox(r); openEdit(r, r.edit.value.length); }
+        else if (k === 'i' && r.value === OTHER) otherBox.focus();
+        else if (k === 'gc') { showOptNote(r.value, true); r.box.focus(); }
+        else if (k === 'Escape') { t.blur(); page.cursor.place(textEl || box, 0); }
+        else return false;
+        return true;
+      };
       q.load();
       questions.push(q);
     });

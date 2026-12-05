@@ -361,6 +361,8 @@ function wire(d: Document, w: Window, hooks: PageHooks) {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
       const t = e.target as HTMLElement | null
       if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return
+      // Esc on a question card's option (its text, its Comment button) gives the keys back to the page's cursor (report.js)
+      if (t?.closest?.('.question')) return
       if (busy() || selecting()) return // the page closes its own things first
       // Esc cancels the page's leader keys, and its repeats until its keyup go nowhere (report.js)
       if (d.documentElement.hasAttribute('data-bn-lead')) return

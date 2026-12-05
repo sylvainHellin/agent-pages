@@ -2194,6 +2194,220 @@ class PageVisual(Browser):
         self.assertNotIn("dd", rows)
 
 
+SECTIONS_BODY = ("<h2>Alpha</h2><p>Alpha body one.</p><h3>Alpha sub</h3><p>Sub body.</p>"
+                 "<h2>Beta</h2><p>Beta body.</p>" + QuestionCards.SINGLE + "<p>Between cards.</p>" + QuestionCards.MULTI +
+                 "<div class='question' data-id='free' data-type='text'><p class='q-text'>Anything else?</p></div>"
+                 + FILLER + "<h2>Gamma</h2><p>Gamma end.</p>")
+# the block the page cursor sits in, as its text
+WHERE = """() => { const r = bnCursor.range(); if (!r) return null;
+  const e = r.startContainer.parentElement.closest('h2, h3, p, li'); return e && e.textContent.trim(); }"""
+# what has the focus: its tag and its option value or class
+FOCUS = """() => { const a = document.activeElement;
+  return a.tagName === 'INPUT' ? 'input ' + a.value : a.tagName.toLowerCase() + (a.className ? '.' + a.className : ''); }"""
+SECTION_KEYS = ["section.next", "section.prev", "fold.toggle", "fold.all", "unfold.all", "question.next", "question.prev",
+                "question.enter", "question.down", "question.up", "question.choose", "question.edit", "question.comment",
+                "question.leave"]
+
+
+class PageSections(Browser):
+    """With Vim keys on, [[ ]] go to the previous or next section heading, za folds the cursor's section, zM and zR
+    fold or open them all, [q ]q go to the question cards, i or Enter enters one, and in it j k move between the
+    options, Space chooses, i edits, gc comments and Esc gives the keys back to the page cursor."""
+
+    at, keys, after = PageCursor.at, PageCursor.keys, PageCursor.after
+
+    def setUp(self):
+        super().setUp()
+        self.open(self.write(SECTIONS_BODY, "sections"))
+        self.page.evaluate("bn.review.vim(true)")
+
+    def where(self) -> str:
+        return self.page.evaluate(WHERE)
+
+    def focus(self) -> str:
+        return self.page.evaluate(FOCUS)
+
+    def folded(self) -> list:
+        return self.page.evaluate("bnFold.state()")
+
+    def answers(self) -> dict:
+        return self.page.evaluate("bn.review.answers()")
+
+    def when(self) -> dict:
+        return self.page.evaluate("ids => Object.fromEntries(bn.commands.filter(c => ids.includes(c.id))"
+                                  ".map(c => [c.id, c.when()]))", SECTION_KEYS)
+
+    def test_brackets_step_through_the_headings_and_skip_a_folded_body(self):
+        self.at("Alpha body")
+        self.keys("]", "]")
+        self.assertEqual(self.where(), "Alpha sub")
+        self.keys("]", "]")
+        self.assertEqual(self.where(), "Beta")
+        self.keys("]", "]")
+        self.assertEqual(self.where(), "Gamma", "past the cards and the long paragraph")
+        top = self.page.evaluate("document.getElementById('gamma').getBoundingClientRect().top")
+        self.assertTrue(0 <= top < self.page.viewport_size["height"], "the page scrolled to the heading")
+        self.keys("[", "[")
+        self.assertEqual(self.where(), "Beta")
+        self.at("Sub body")
+        self.keys("[", "[")
+        self.assertEqual(self.where(), "Alpha sub", "from a body, [[ goes to its own heading first")
+        self.page.evaluate("document.querySelector('#alpha .bn-fold').click()")
+        self.at("Gamma end")
+        for want in ["Gamma", "Beta", "Alpha", "Alpha"]:
+            self.keys("[", "[")
+            self.assertEqual(self.where(), want, "a folded heading counts, its hidden subsection does not")
+        self.keys("]", "]")
+        self.assertEqual(self.where(), "Beta")
+
+    def test_za_folds_the_section_and_takes_the_cursor_out_of_its_body(self):
+        self.at("Sub body")
+        self.keys("z", "a")
+        self.assertEqual(self.folded(), ["alpha-sub"], "the innermost section, as its chevron")
+        self.assertEqual(self.page.get_attribute("#alpha-sub .bn-fold", "aria-expanded"), "false")
+        self.assertEqual(self.where(), "Alpha sub", "the cursor moved to the heading, not on to the next text")
+        self.keys("z", "a")
+        self.assertEqual(self.folded(), [])
+        self.assertEqual(self.where(), "Alpha sub")
+        self.at("Beta body")
+        self.keys("z", "a")
+        self.assertEqual(self.folded(), ["beta"])
+        self.assertEqual(self.where(), "Beta")
+        self.keys("j")
+        self.assertEqual(self.where(), "Gamma", "the folded body is out of the cursor's way")
+
+    def test_zM_folds_every_section_and_zR_opens_them(self):
+        self.at("Sub body")
+        self.keys("z", "M")
+        self.assertEqual(sorted(self.folded()), ["alpha", "alpha-sub", "beta", "gamma"])
+        self.assertEqual(self.where(), "Alpha", "to the outermost folded heading: Alpha sub is hidden too")
+        self.keys("]", "]")
+        self.assertEqual(self.where(), "Beta")
+        self.keys("z", "R")
+        self.assertEqual(self.folded(), [])
+        self.assertEqual(self.where(), "Beta")
+        self.keys("[", "[")
+        self.assertEqual(self.where(), "Alpha sub")
+
+    def test_q_brackets_enter_a_card_and_choose_by_keyboard(self):
+        self.at("Beta body")
+        self.assertFalse(self.when()["question.down"])
+        self.keys("]", "q")
+        self.assertEqual(self.where(), "Which queue?")
+        self.assertTrue(self.when()["question.enter"])
+        self.keys("i")
+        self.assertEqual(self.focus(), "input postgres")
+        self.assertTrue(self.when()["question.down"])
+        self.assertFalse(self.when()["question.next"], "the page keys wait while a card has the keys")
+        self.keys("j")
+        self.assertEqual(self.focus(), "input RQ with Redis")
+        self.assertEqual(self.answers(), {}, "j moves, it does not choose as an arrow key would")
+        self.keys("Space")
+        self.assertEqual(self.answers()["queue"]["choice"], ["RQ with Redis"])
+        self.keys("k", "Space")
+        self.assertEqual(self.answers()["queue"]["choice"], ["postgres"], "a radio selects")
+        self.keys("Escape", "]", "q")
+        self.assertEqual(self.where(), "Which tools?")
+        self.keys("Enter")
+        self.assertEqual(self.focus(), "input Alpha")
+        self.keys("Space", "j", "j", "Space", "k", "Space", "Space")
+        self.assertEqual(self.answers()["tools"]["choice"], ["Alpha", "Gamma"], "a checkbox toggles")
+        self.keys("Escape", "[", "q")
+        self.assertEqual(self.where(), "Which queue?")
+
+    def test_q_brackets_open_the_fold_that_hides_the_card(self):
+        for width in (1280, 390):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 800})
+                self.page.reload()
+                self.page.wait_for_selector(".bn-bar")
+                self.page.evaluate("bn.review.vim(true)")
+                self.page.evaluate("document.querySelector('#beta .bn-fold').click()")
+                self.assertEqual(self.folded(), ["beta"])
+                self.at("Sub body")
+                self.keys("]", "q")
+                self.assertEqual(self.folded(), [])
+                self.assertEqual(self.where(), "Which queue?", "on the card, not the next text past it")
+                self.page.evaluate("document.querySelector('#beta .bn-fold').click()")
+                self.at("Gamma end")
+                self.keys("[", "q")
+                self.assertEqual(self.folded(), [])
+                self.assertEqual(self.where(), "Anything else?")
+
+    def test_space_on_the_option_text_chooses_it(self):
+        self.at("Beta body")
+        self.keys("]", "q", "i", "j", "Tab")
+        self.assertEqual(self.focus(), "span.q-opt-text")
+        self.keys("Space")
+        self.assertEqual(self.answers()["queue"]["choice"], ["RQ with Redis"])
+        self.assertFalse(self.page.evaluate("document.documentElement.hasAttribute('data-bn-lead')"), "no leader key")
+
+    def test_i_edits_the_option_text_and_gc_comments_on_it(self):
+        self.at("Beta body")
+        self.keys("]", "q", "i", "j", "i")
+        self.assertEqual(self.focus(), "textarea.q-opt-edit")
+        self.page.keyboard.type(" fast")
+        self.keys("Enter")
+        self.assertEqual(self.focus(), "input RQ with Redis", "Enter leaves the text for its option, as before")
+        self.assertEqual(self.answers()["queue"]["edits"], {"RQ with Redis": "RQ with Redis fast"})
+        self.keys("g", "c")
+        self.assertEqual(self.focus(), "textarea.q-opt-note")
+        self.page.keyboard.type("Needs ops")
+        self.keys("Escape", "Escape")
+        self.assertEqual(self.answers()["queue"]["optNotes"], {"RQ with Redis": "Needs ops"})
+        self.assertEqual(self.focus(), "body", "Esc still leaves the box")
+        self.keys("i", "Escape")
+        self.assertEqual(self.focus(), "body")
+        self.assertEqual(self.where(), "Which queue?", "the page cursor is back on the card")
+        self.keys("]", "]")
+        self.assertEqual(self.where(), "Gamma", "and the page keys work again")
+
+    def test_a_text_card_types_its_keys_into_the_box(self):
+        self.at("Beta body")
+        self.keys("]", "q", "]", "q", "]", "q")
+        self.assertEqual(self.where(), "Anything else?")
+        self.keys("i")
+        self.assertEqual(self.focus(), "textarea.q-input")
+        self.page.keyboard.type("j k i")
+        self.keys("Control+Enter")
+        self.assertEqual(self.answers()["free"]["text"], "j k i")
+        self.assertEqual(self.focus(), "body", "Ctrl+Enter still leaves the box")
+
+    def test_the_dialog_and_palette_offer_the_keys_where_they_apply(self):
+        self.at("Beta body")
+        self.keys("Space", "?")
+        rows = self.page.evaluate("[...document.querySelectorAll('.bn-keys dt')].map(dt => dt.textContent.trim())")
+        self.assertIn("]] [[", rows)
+        self.assertIn("za", rows)
+        self.assertIn("gc", rows)
+        self.keys("Escape", "]", "q", "i")
+        self.page.keyboard.press("Control+k")
+        names = self.page.evaluate("[...document.querySelectorAll('.bn-pal-name')].map(n => n.textContent)")
+        self.assertIn("Comment on the option", names)
+        self.assertNotIn("Next section", names)
+        self.page.keyboard.type("comment on the option")
+        self.keys("Enter")
+        self.assertEqual(self.focus(), "textarea.q-opt-note", "run from the palette, on the option that had the focus")
+
+    def test_with_vim_keys_off_the_cards_keep_their_keys(self):
+        self.page.evaluate("bn.review.vim(false)")
+        keyed = self.page.evaluate("bn.commands.filter(c => c.keys.length).map(c => c.id)")
+        self.assertFalse(set(keyed) & set(SECTION_KEYS), "no new key in bn.commands")
+        first = self.page.locator(".question[data-id='queue'] input").first
+        first.focus()
+        self.keys("j", "i", "g", "c")
+        self.assertEqual(self.focus(), "input postgres")
+        self.keys("Space")
+        self.assertEqual(self.answers()["queue"]["choice"], ["postgres"])
+        self.keys("ArrowDown")
+        self.assertEqual(self.answers()["queue"]["choice"], ["RQ with Redis"], "the arrow keys choose a radio, as before")
+        self.keys("Escape")
+        self.assertEqual(self.focus(), "input RQ with Redis")
+        self.page.evaluate("document.activeElement.blur()")
+        self.keys("z", "M", "]", "]")
+        self.assertEqual(self.folded(), [])
+
+
 class InApp(Browser):
     """A page in the built app (apps/ui/dist) served by `tidemark serve` against a temporary roots and lessons
     folder; DOC_ID names the page."""
@@ -3130,6 +3344,45 @@ class AppCursor(InApp):
         kb.press("G")
         self.assertTrue(inner.evaluate(CURSOR_AT)[1].startswith("Omega last line."))
         self.assertIn("#/r/", self.page.url, "the keys stay on the page")
+
+
+class AppSections(InApp):
+    """In the app, the section and question card keys work inside the iframe, and Esc out of a card stays in the page."""
+
+    DOC_ID = "app-sections"
+
+    def setUp(self):
+        super().setUp()
+        (self.dir / "docs" / "page.html").write_text(
+            f'<!DOCTYPE html><html lang="en" data-doc-id="{self.DOC_ID}"><head><meta charset="utf-8"><title>Page</title>'
+            '<link rel="stylesheet" href="/_template/report.css"><script src="/_template/report.js"></script>'
+            f'</head><body><main><h1>Page</h1>{SECTIONS_BODY}</main></body></html>')
+
+    def test_card_and_fold_keys_in_the_iframe(self):
+        self.open_app()
+        inner = self.page.frames[1]
+        inner.evaluate("bn.review.vim(true)")
+        self.frame.locator("main p").first.click()
+        self.page.wait_for_timeout(400)  # past the click's tap timer
+        inner.evaluate(PLACE, "Beta body")
+        for k in ["]", "q", "i", "j", "Space", "Escape"]:
+            self.page.keyboard.press(k)
+        self.assertEqual(inner.evaluate("bn.review.answers()")["queue"]["choice"], ["RQ with Redis"])
+        self.assertEqual(inner.evaluate(WHERE), "Which queue?")
+        self.assertIn("#/r/", self.page.url, "Esc out of the card does not close the page")
+        hidden = "document.documentElement.classList.contains('tl-focus')"
+        self.assertFalse(inner.evaluate(hidden))
+        for tabs, focus in ((1, "SPAN"), (2, "BUTTON")):
+            for k in ["i"] + ["Tab"] * tabs:
+                self.page.keyboard.press(k)
+            self.assertEqual(inner.evaluate("document.activeElement.tagName"), focus)
+            self.page.keyboard.press("Escape")
+            self.assertEqual(inner.evaluate(WHERE), "Which queue?", focus)
+            self.assertFalse(inner.evaluate(hidden), f"Esc out of the card from its {focus} leaves the app bar shown")
+        for k in ["z", "M"]:
+            self.page.keyboard.press(k)
+        self.assertEqual(sorted(inner.evaluate("bnFold.state()")), ["alpha", "alpha-sub", "beta", "gamma"])
+        self.assertEqual(inner.evaluate(WHERE), "Beta")
 
 
 if __name__ == "__main__":

@@ -310,6 +310,11 @@ The cursor never enters the bar, the outline, the panel or a text box, and Esc o
 In a selection, `c` or Enter opens the comment box on it exactly as a mouse selection and Add comment do, and `y` copies it and puts the cursor at its start.
 `]` and `[` are only prefixes there, as in Vim, and wait for the next key without a time limit: `]c` and `[c` go to the start of the next or previous commented passage, opening its folded section or closed details, and `]d` and `[d` step through the changes; any other key drops the prefix and acts on its own.
 On a commented passage Enter opens its comment and `dd` deletes it as the comment box's Delete does, and `u` brings back the last deleted comment with its text and anchor; on a link Enter follows it, and on a figure it opens the figure as a click does.
+`]]` and `[[` go to the next and previous section heading: a folded section's heading counts, the headings its fold hides do not.
+`za` folds or opens the section the cursor is in as its chevron does, `zM` folds every section and `zR` opens them all; a fold that hides the cursor takes it to the heading of the outermost folded section around it.
+`]q` and `[q` go to the next and previous question card, and `i` or Enter on a card focuses its first option, or its answer box on a free-text card.
+On a focused option `j k` move between the options, Space chooses one (a radio selects, a checkbox toggles), `i` edits its text (Other's box on Other), `gc` opens its comment, and Esc gives the keys back to the page cursor, on the card.
+A text box in a card keeps its own keys, Cmd+Enter and Esc among them; with Vim keys off a card has only its usual keys.
 Because `d`, `n` and `?` are Vim keys there, Space followed by `c`, `d`, `n` or `?` opens the panel, the change marks, the general notes or the shortcuts, and the bare keys do nothing; with Vim keys off the bare keys work as listed under Shortcuts.
 
 ## Reading it
