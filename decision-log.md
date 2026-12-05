@@ -1,5 +1,16 @@
 # Decision log
 
+## 2026-12-05 - Pages are driven by keyboard: one command list, a Cmd+K palette, Space as leader and Vim motions under the Vim keys setting
+Why: Sylvain reads and answers pages without the mouse and wants LazyVim-style control of the page and the app.
+Rule: every page command lives in `bn.commands` (name, keys, availability, action); the palette (Cmd+K everywhere, `:` in Vim normal mode) and the ? dialog are built from it, and a command is reachable exactly when its button is.
+Rule: one Vim keys setting covers the text boxes and the page; with it on, the page draws its own cursor (h j k l, w b e, 0 ^ $, { }, gg G, counts, / n N, v V, [[ ]], [c ]c, [d ]d, [q ]q, za zM zR, dd u), Space is the leader (Space c, d, n, ?, o, m o/d/a and the rest, with a hint), and the bare c, d, n and ? no longer open panels; with it off, keys behave as before.
+Rule: with Vim keys on, [ and ] are pure prefixes with no timeout; a bare [ or ] steps through changes only with Vim keys off.
+Rule: a keyboard comment goes through the same path as a mouse selection, so anchors and exports are identical.
+Rule: a pasted or dropped image is stored in `<page>.assets/` next to the page and the comment carries its home-server path.
+Rejected: a separate Vim mode toggle, Cmd+P, a second Vim setting, image storage in /var/tmp.
+Source: Sylvain's answers on the keyboard control page, 2026-12-03, and "just do everything", 2026-12-04.
+Status: accepted
+
 ## 2026-12-04 - The page bar's status button opens the status choices; tags and projects sit behind its last item and in the More menu
 Why: Sylvain changes a page's status about nine times in ten and its tags or projects rarely, but the status button opened the whole Status and tags dialog.
 Rule: a click on the status button drops a menu under it, drawn like the page's More menu: the settable statuses other than the current one (Open, Done, Archived), each with its dot, then a separator and Tags and projects…, which opens the Status and tags dialog; choosing a status sets it at once (PATCH api/items/<id>, as the dialog does), so the list and the bar follow.
